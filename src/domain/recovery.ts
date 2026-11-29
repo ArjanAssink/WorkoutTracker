@@ -467,3 +467,31 @@ export function typicalNight(days: RecoveryDay[]) {
     respiratoryRate: med(days.map((d) => d.respiratoryRate)),
   };
 }
+
+/** Days before the range's end that define the typical night ratings are read against. */
+export const TYPICAL_NIGHT_DAYS = 90;
+
+/**
+ * What the Recovery page reads for [from, to): each day with its baselines and rating, the
+ * weekly join with training load (rated too), the typical night, and the latest rating.
+ * `allDays` must reach back `max(BASELINE_DAYS, TYPICAL_NIGHT_DAYS)` before `from`. Ratings
+ * are against the typical night of the range's end — one quarter, not a moving target per day.
+ */
+export function recoveryReport(allDays: RecoveryDay[], workouts: Workout[], from: Date, to: Date) {
+  const fromDate = from.toISOString().slice(0, 10);
+  const rated = withBaselines(allDays);
+  const recentFrom = new Date(to.getTime() - TYPICAL_NIGHT_DAYS * 86_400_000).toISOString().slice(0, 10);
+  const typical = typicalNight(allDays.filter((d) => d.date >= recentFrom));
+  const days: Array<RecoveryDayView & { rating?: Rating }> = rated
+    .filter((d) => d.date >= fromDate)
+    .map((d) => { const rating = rateDay(d, typical); return rating ? { ...d, rating } : d; });
+  const weeks = weeklyRecovery(days, workouts, from, to).map((w) => {
+    const end = new Date(Date.parse(`${w.weekStart}T00:00:00Z`) + 7 * 86_400_000).toISOString().slice(0, 10);
+    const ratings = days.filter((d) => d.date >= w.weekStart && d.date < end).map((d) => d.rating).filter((r): r is Rating => r !== undefined);
+    const rating = rateWeek(ratings, w.bedtimeSdMinutes);
+    return rating ? { ...w, rating } : w;
+  });
+  const latest = [...days].reverse().find((d) => d.rating);
+  const current = latest?.rating ? { date: latest.date, rating: latest.rating } : undefined;
+  return { days, weeks, typical, current };
+}

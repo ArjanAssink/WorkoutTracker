@@ -25,6 +25,7 @@ import { resolveWindow } from "../src/functions/getWeekly.js";
 import { assets, getAppVersion } from "../src/functions/appAssets.js";
 import { weekRecovery } from "../src/domain/weekRecovery.js";
 import { readiness } from "../src/domain/readiness.js";
+import { buildDerived, buildExport, EXPORT_TABLES, type ExportTable, type StoredRow } from "../src/domain/dataExport.js";
 import type { RecoveryDay } from "../src/domain/recovery.js";
 import { parseWeekAnnotation, type WeekAnnotation } from "../src/domain/weekAnnotation.js";
 import { composeWeeklySummary } from "../src/domain/weeklySummary.js";
@@ -257,6 +258,16 @@ createServer(async (request, response) => {
     return !activity || w.activityType === normaliseActivityType(activity);
   });
 
+  if (url.pathname === "/api/export") {
+    // The real export's shape over the synthetic data: workouts and nights as stored rows, the rest empty.
+    const now = new Date();
+    const tables = Object.fromEntries(EXPORT_TABLES.map((t) => [t, [] as StoredRow[]])) as Record<ExportTable, StoredRow[]>;
+    tables.workouts = ALL.map(({ id, ...rest }) => ({ partitionKey: `me|${rest.startedAt.slice(0, 7)}`, rowKey: `${rest.startedAt}|${id}`, id, ...rest }));
+    tables.recovery = NIGHTS.map((d) => ({ partitionKey: `me|${d.date.slice(0, 4)}`, rowKey: d.date, ...d }));
+    const derived = buildDerived({ workouts: ALL, recoveryDays: NIGHTS, weights: [], routes: [], profile: DEFAULT_PROFILE, goalSchedule: DEFAULT_GOALS, comparisonFrom: undefined, now });
+    response.writeHead(200, { "content-type": "application/json; charset=utf-8", "content-disposition": `attachment; filename="workout-tracker-export-${now.toISOString().slice(0, 10)}.json"`, "cache-control": "no-store" });
+    return response.end(JSON.stringify(buildExport(tables, derived, now)));
+  }
   if (url.pathname === "/api/recovery/readiness") {
     const asOf = url.searchParams.get("asOf") ?? new Date().toISOString().slice(0, 10);
     return json(200, readiness(NIGHTS, ALL, asOf));

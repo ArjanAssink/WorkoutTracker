@@ -51,6 +51,7 @@ All but `/api/health` require the shared secret in an `x-api-key` header
 | `GET`  | `/api/recovery/data` | What it reads: one row per day with 28-day baselines, the weekly join with effort, the 90-day typical night. |
 | `GET`  | `/api/recovery/patterns` | The whole history analysed: training against sleep, resting HR, HRV, weight, daylight; readings generated from the numbers. |
 | `GET`  | `/api/lifts`     | Everything the Strength page reads, as JSON. |
+| `GET`  | `/api/export`    | Everything, as one JSON file: every table's rows as stored plus the derived calculations. Gzipped when asked (`Accept-Encoding: gzip`). See "Exporting your data". |
 | `GET`  | `/api/calendar.ics` | iCalendar feed to subscribe to. Token in the query string. |
 | `GET`  | `/api/health`   | Unauthenticated liveness probe. |
 
@@ -617,6 +618,64 @@ az functionapp config appsettings set -g "$AZURE_RESOURCE_GROUP" -n "$AZURE_FUNC
 What else the API offers, not wired: per-second **streams** (heart rate, pace, altitude,
 cadence, power); **best efforts** and **segment efforts** with PRs; **laps** and
 **splits**; athlete **zones** and **FTP**; **webhooks** for a push on every new activity.
+
+## Exporting your data
+
+`GET /api/export` returns one JSON document with everything the app stores and the numbers
+it works out from it. The **Export data** item in every page's header menu (the "⋯" on a
+wide screen, the hamburger on a phone) downloads it with the key saved in the browser, as
+`workout-tracker-export-YYYY-MM-DD.json`.
+
+```
+{
+  "format": "workout-tracker-export", "version": 1, "exportedAt": "…",
+  "counts":   { "workouts": …, "bodyweight": …, … },
+  "redacted": ["strava.tokens"],
+  "notes":    [ … ],
+  "tables":   { "workouts": [...], "bodyweight": [...], "lifts": [...], "recovery": [...],
+                "routes": [...], "heartrate": [...], "tags": [...], "strava": [...],
+                "milestones": [...], "notifications": [...], "settings": [...] },
+  "derived":  { "workouts", "weeks", "summary", "recovery", "readiness", "patterns",
+                "strength", "heartRateZoneModel" }
+}
+```
+
+- **`tables`** is the backup: every row of every table exactly as stored — PartitionKey,
+  RowKey, the service timestamp, and JSON-in-string columns (lift sets, tags, settings
+  values) left as strings — so it could be written back one-for-one.
+- **`derived`** is what the pages show, computed from the same rows over the whole history:
+  each workout's display name and seconds per heart-rate zone; every ISO week judged
+  against the goals in force that week, with its typical week and the streak; monthly and
+  yearly totals with the per-activity split; each recovery day with baselines and rating
+  plus the weekly join (rated against the typical night of the last 90 days, as the page
+  shows today); today's readiness; the patterns; and the Strength page's report (PRs with
+  every estimate, rep-max curves, blocks). If a calculation fails it is named in
+  `derivedErrors` and the export still returns the rows.
+- **Left out:** settings whose key names a token or secret (the Strava OAuth tokens, listed
+  in `redacted`), and photo image files — their records are in `tables.strava`, the images
+  stay in blob storage.
+
+### Scheduled download (e.g. a Synology NAS)
+
+In DSM: Control Panel → Task Scheduler → Create → Scheduled Task → User-defined script.
+A script that keeps a dated, gzip-compressed copy and prunes after 90 days:
+
+```bash
+#!/bin/sh
+KEY='<INGEST_API_KEY>'
+URL='https://<your domain>/api/export'
+DIR=/volume1/backups/workout-tracker
+mkdir -p "$DIR"
+OUT="$DIR/workout-tracker-$(date +%Y-%m-%d).json.gz"
+# Asking for gzip without --compressed stores the compressed bytes as they arrive.
+curl -fsS --retry 3 --max-time 600 -H "x-api-key: $KEY" -H 'Accept-Encoding: gzip' \
+  -o "$OUT.part" "$URL" && mv "$OUT.part" "$OUT"
+find "$DIR" -name 'workout-tracker-*.json.gz' -mtime +90 -delete
+```
+
+`-f` makes a 401/500 fail the task instead of saving the error as a backup. For plain JSON
+instead, use `curl --compressed … -o file.json`. The export reads every table, so it takes
+a few seconds; once a day or a week is plenty.
 
 ## One session, two recordings
 

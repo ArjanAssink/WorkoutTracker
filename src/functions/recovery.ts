@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { app, type HttpRequest, type HttpResponseInit, type InvocationContext } from "@azure/functions";
 import { config } from "../config/index.js";
-import { BASELINE_DAYS, rateDay, rateWeek, typicalNight, weeklyRecovery, withBaselines, type Rating } from "../domain/recovery.js";
+import { BASELINE_DAYS, TYPICAL_NIGHT_DAYS, recoveryReport } from "../domain/recovery.js";
 import { LOAD_LEAD_IN_DAYS, READINESS_LEAD_IN_DAYS, readiness } from "../domain/readiness.js";
 import { RangeError_, resolveRange } from "../http/dateRange.js";
 import { isAuthorised } from "../http/auth.js";
@@ -14,8 +14,6 @@ import { getRecoveryRepository, getRepository } from "./shared.js";
  *                          with effort, and what a typical night looks like over the range
  */
 
-const TYPICAL_DAYS = 90;
-
 export async function recoveryData(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
   const settings = config();
   if (!isAuthorised(request, settings.ingestApiKey)) return unauthorised();
@@ -27,26 +25,14 @@ export async function recoveryData(request: HttpRequest, context: InvocationCont
     throw error;
   }
   try {
-    const fromDate = range.from.toISOString().slice(0, 10), toDate = range.to.toISOString().slice(0, 10);
+    const toDate = range.to.toISOString().slice(0, 10);
     // Baselines need the month before the range; the typical night needs a quarter.
-    const leadIn = new Date(range.from.getTime() - Math.max(BASELINE_DAYS, TYPICAL_DAYS) * 86_400_000).toISOString().slice(0, 10);
+    const leadIn = new Date(range.from.getTime() - Math.max(BASELINE_DAYS, TYPICAL_NIGHT_DAYS) * 86_400_000).toISOString().slice(0, 10);
     const [allDays, workouts] = await Promise.all([
       (await getRecoveryRepository()).list(leadIn, toDate),
       (await getRepository()).listAll({ from: range.from, to: range.to }),
     ]);
-    const rated = withBaselines(allDays);
-    const recent = allDays.filter((d) => d.date >= new Date(range.to.getTime() - TYPICAL_DAYS * 86_400_000).toISOString().slice(0, 10));
-    const typical = typicalNight(recent);
-    // Ratings against the typical night of the range's end — "typical" is one quarter, not a moving target per day.
-    const days = rated.filter((d) => d.date >= fromDate).map((d) => { const rating = rateDay(d, typical); return rating ? { ...d, rating } : d; });
-    const weeks = weeklyRecovery(days, workouts, range.from, range.to).map((w) => {
-      const end = new Date(Date.parse(`${w.weekStart}T00:00:00Z`) + 7 * 86_400_000).toISOString().slice(0, 10);
-      const ratings = days.filter((d) => d.date >= w.weekStart && d.date < end).map((d) => (d as { rating?: Rating }).rating).filter((r): r is Rating => r !== undefined);
-      const rating = rateWeek(ratings, w.bedtimeSdMinutes);
-      return rating ? { ...w, rating } : w;
-    });
-    const latest = [...days].reverse().find((d) => (d as { rating?: Rating }).rating);
-    const current = latest ? { date: latest.date, rating: (latest as { rating: Rating }).rating } : undefined;
+    const { days, weeks, typical, current } = recoveryReport(allDays, workouts, range.from, range.to);
     return ok({ from: range.from.toISOString(), to: range.to.toISOString(), days, weeks, typical, current });
   } catch (error) {
     context.error("Failed to build recovery data", error);
