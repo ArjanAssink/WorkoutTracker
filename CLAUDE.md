@@ -135,14 +135,15 @@ against every other, and relabelling a slug changes identity.
    reads the SBS / AtS 2.0 workbooks into `set` rows (source `sbs-log`); all nine filled
    files are **live since 2026-11-29** (a snapshot from just before is in the archive folder).
    The first live run exposed misparses the dry run had not shown — always look at the
-   Strength page after an import, not only at the row counts. The `set` partition still holds
-   77 older rows under lift slugs that no longer resolve (duplicates of current rows); the
-   user has not yet decided whether to delete them. Set rows now carry
+   Strength page after an import, not only at the row counts. 77 older `set` rows stored under
+   lift slugs that no longer resolve (duplicates of current rows) were deleted the same day;
+   a copy is beside the snapshot. After changing `LIFT_RULES`, re-run the imports and delete
+   the rows whose keys the parse no longer produces — the old slug's rows stay otherwise. Set rows now carry
    `variant` (the `N.` bench notch, `exerciseVariant`); the Strength page does not group by
    it yet. The rest of the personal archive (RP, AtS 1.0, 5/3/1, Greyskull, RPT, free-text
    logs, 2011–2025) is sorted in its gitignored folder's INVENTORY.md and still needs parsers.
    Every lift record carries `sourceFile` + `sourceCells` (README "Where every number came
-   from"); all live rows have them except those 77 stale ones. The setbacks timeline (injuries, illness and
+   from"); every live row has them. The setbacks timeline (injuries, illness and
    other reasons from the log notes, with file + cell per note) is derived in that folder
    (`setbacks-tools/`) and loaded with `npm run setbacks -- setback-episodes.json --replace`;
    the Strength page draws it as bands + a strip under the e1RM chart (README "Setbacks on
