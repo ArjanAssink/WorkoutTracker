@@ -30,6 +30,7 @@ import type { RecoveryDay } from "../src/domain/recovery.js";
 import { parseWeekAnnotation, type WeekAnnotation } from "../src/domain/weekAnnotation.js";
 import { composeWeeklySummary } from "../src/domain/weeklySummary.js";
 import { composeCheckIn } from "../src/domain/milestones.js";
+import { repMaxesFromSets, type LiftFamily } from "../src/domain/strength.js";
 import { advanceReadMarker, NOTIFICATION_ID, notificationId, presentNotification, titleOf, unreadCount, NOTIFICATION_LINKS, type AppNotification, type NotificationKind } from "../src/domain/notifications.js";
 
 // Preview labels are deliberately temporary; the Function API persists real labels.
@@ -228,6 +229,13 @@ const LIFTS = (() => {
       }),
     }],
     repMax: [], blocks: [], weightsJoined: 0,
+    get repMaxFromLogs() {
+      // The real calculation over the invented sets, with a few lighter high-rep sets mixed in.
+      return repMaxesFromSets(this.prs.flatMap((s) => s.points.flatMap((p: { date: string; kg: number; reps: number; loadKg?: number }, i: number) => {
+        const lift = { ...s.lift, family: s.lift.family as LiftFamily }, kg = p.loadKg ?? p.kg;
+        return [{ lift, date: p.date, kg, reps: p.reps, source: `Preview log.xlsx Sheet1!F${i + 4}` }, { lift, date: p.date, kg: Math.round(kg * 0.8), reps: 10 + (i % 6), source: `Preview log.xlsx Sheet1!G${i + 4}` }];
+      })));
+    },
     setbacks: [
       setback("shoulder", 190, 160, ["BJJ"], "shoulder tweaked rolling yesterday", { side: "R" }),
       setback("knee", 310, 290, ["lifting"], "knee felt off on the second set", { side: "L" }),

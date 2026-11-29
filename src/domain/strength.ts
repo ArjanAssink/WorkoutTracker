@@ -254,3 +254,54 @@ export function median(values: number[]): number {
   const m = Math.floor(s.length / 2);
   return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
 }
+
+// ---------------------------------------------------------------------------
+// Rep maxes from the logs
+// ---------------------------------------------------------------------------
+
+/** One set as performed: the whole load moved (body included for a bodyweight lift) and the reps done. */
+export interface PerformedSet {
+  lift: Lift;
+  date: string;
+  kg: number;
+  reps: number;
+  /** Where it was written: the workbook and cells, when known. */
+  source?: string;
+}
+
+export interface RepMaxCell {
+  reps: number;
+  kg: number;
+  date: string;
+  /** Reps the proving set actually had: a 100 kg × 5 also proves the 3RM. */
+  setReps: number;
+  source?: string;
+}
+
+export const REP_MAX_COUNTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20] as const;
+
+/**
+ * The heaviest load done for at least N reps, per lift and per N — a rep max as performed,
+ * not estimated. A set of 100 × 5 counts for 1–5 reps, so the board never rises with N.
+ * Ties go to the earliest date: that is when the record was set. Only sets that were done
+ * and written count; the caller leaves out prescribed-but-unwritten, myo match and
+ * uncertain sets.
+ */
+export function repMaxesFromSets(sets: PerformedSet[], counts: readonly number[] = REP_MAX_COUNTS): Array<{ lift: Lift; cells: RepMaxCell[] }> {
+  const byLift = new Map<string, { lift: Lift; sets: PerformedSet[] }>();
+  for (const s of sets) {
+    if (!(s.kg > 0) || !(s.reps > 0)) continue;
+    (byLift.get(s.lift.slug) ?? byLift.set(s.lift.slug, { lift: s.lift, sets: [] }).get(s.lift.slug)!).sets.push(s);
+  }
+  return [...byLift.values()].map(({ lift, sets: list }) => ({
+    lift,
+    cells: counts.flatMap((n) => {
+      let best: PerformedSet | undefined;
+      for (const s of list) {
+        if (s.reps < n) continue;
+        if (!best || s.kg > best.kg || (s.kg === best.kg && s.date < best.date)) best = s;
+      }
+      return best ? [{ reps: n, kg: best.kg, date: best.date, setReps: best.reps, ...(best.source ? { source: best.source } : {}) }] : [];
+    }),
+  }));
+}

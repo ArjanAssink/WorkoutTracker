@@ -1,8 +1,8 @@
 import { app, type HttpRequest, type HttpResponseInit, type InvocationContext } from "@azure/functions";
 import { config } from "../config/index.js";
 import {
-  analyseBlockLift, dots, estimate1Rm, fitPersonalCurve, relativeStrength, topSet, wendler,
-  type BlockLiftSeries, type Lift, type PersonalCurve,
+  analyseBlockLift, dots, estimate1Rm, fitPersonalCurve, relativeStrength, repMaxesFromSets, topSet, wendler,
+  type BlockLiftSeries, type Lift, type PerformedSet, type PersonalCurve,
 } from "../domain/strength.js";
 import type { LoggedSet } from "../ingest/blockLog.js";
 import { isAuthorised } from "../http/auth.js";
@@ -20,6 +20,8 @@ import { getBodyWeightRepository, getLiftRepository, getSetbackRepository } from
  *            is derived from the sets as written and carries its RIR
  *   repMax   the rep-max board per lift with its fitted curve
  *   blocks   each training block's week-by-week training maxes, analysed
+ *   repMaxFromLogs  per lift, the heaviest load done for at least N reps across every logged
+ *            set and PR — performed, not estimated; a bodyweight lift counts the body too
  *   setbacks injury and illness episodes from the logs' notes, for the chart's overlay,
  *            each with the workbook cells it was read from
  *
@@ -108,8 +110,18 @@ export async function buildLiftsReport() {
     return bestGap <= BODYWEIGHT_WINDOW_DAYS * 86_400_000 ? best : undefined;
   };
 
+  // Where a set was written, short enough for a tooltip: the workbook and the result cell.
+  const whereFrom = (r: { sourceFile?: string; sourceCells?: string }): string | undefined => {
+    if (!r.sourceFile) return undefined;
+    const cell = r.sourceCells?.split(" · ").find((c) => / (result|reps|kg)\b/.test(c))?.replace(/ (result|reps|kg).*$/, "");
+    return cell ? `${r.sourceFile} ${cell}` : r.sourceFile;
+  };
+  const performed: PerformedSet[] = [];
+
   const byLift = new Map<string, { lift: Lift; points: PrPoint[] }>();
   for (const r of prs as PrRecord[]) {
+    const from = whereFrom(r);
+    performed.push({ lift: liftOf(r), date: r.date, kg: r.kg, reps: r.reps, ...(from ? { source: from } : {}) });
     const curve = curves.get(r.lift);
     const est = estimate1Rm(r.kg, r.reps, curve);
     const fromTable = nearestWeight(r.date);
@@ -144,6 +156,14 @@ export async function buildLiftsReport() {
     if (bodyweight && !bw) continue;
     let logged: LoggedSet[];
     try { logged = JSON.parse(r.sets) as LoggedSet[]; } catch { continue; }
+    // Every set actually done and written, as the whole load moved.
+    const from = whereFrom(r);
+    for (const x of logged) {
+      if (x.assumed || x.myo || x.uncertain || x.kg === undefined) continue;
+      const kg = (x.kg === "bw" ? 0 : x.kg) + (bodyweight ? bw! : 0);
+      if (x.kg === "bw" && !bodyweight) continue;
+      performed.push({ lift: liftOf(r), date: r.date, kg: round2(kg), reps: x.reps, ...(from ? { source: from } : {}) });
+    }
     const loaded = logged.map((x) => ({ ...x, kg: x.kg === "bw" ? 0 : x.kg })).map((x) => ({ ...x, kg: x.kg === undefined ? undefined : bodyweight ? x.kg + bw! : x.kg }));
     const top = topSet(loaded, r.rir, curves.get(r.lift));
     if (!top) continue;
@@ -202,6 +222,7 @@ export async function buildLiftsReport() {
     prs: prSeries,
     repMax,
     blocks: blockSummaries,
+    repMaxFromLogs: repMaxesFromSets(performed).sort((a, b) => a.lift.family.localeCompare(b.lift.family) || a.lift.label.localeCompare(b.lift.label)),
     setbacks,
     weightsJoined: prSeries.reduce((n, s) => n + s.points.filter((p) => p.bodyweightSource === "weight-table").length, 0),
   };

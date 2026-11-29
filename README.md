@@ -469,6 +469,17 @@ reader keeps Excel's row numbers (it pads the rows Excel leaves out), so a refer
 on the cell as Excel shows it. Rows written before this have no provenance; re-running the
 importer, which upserts, adds it.
 
+### Rep maxes from the logs
+
+Above the long-term sheet's rep-max board, the Strength page shows one computed from every
+logged set and PR: per lift, the heaviest load done for **at least** N reps, for 1–10, 12, 15
+and 20. It is performed, not estimated — 100 × 5 proves the 3RM as well, so the board never
+rises with N, and such a cell says "×5". Ties go to the first time it was done. Prescribed
+sets the sheet never recorded, myo match sets and uncertain counts do not count. A bodyweight
+lift counts the body as weighed nearest the session. Each value's tooltip names the set, the
+date and the workbook cell (`repMaxesFromSets` in `domain/strength.ts`; `repMaxFromLogs` in
+`/api/lifts`).
+
 ### Setbacks on the chart
 
 The Strength page shades the periods when training was affected by an injury, a tweak or an

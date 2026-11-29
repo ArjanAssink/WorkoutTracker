@@ -87,6 +87,7 @@ td.num + td:not(.num), th.num + th:not(.num) { padding-left: 16px; }
 .verdict { display: inline-flex; align-items: center; gap: 6px; } .verdict::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--grid); }
 .verdict[data-v="progressing"]::before { background: var(--status-good); } .verdict[data-v="holding"]::before { background: var(--status-warn); } .verdict[data-v="regressing"]::before { background: var(--status-bad); }
 .link { background: none; border: 0; padding: 0; font: inherit; font-size: 12px; color: var(--series-1); cursor: pointer; text-decoration: underline; }
+.rm-date { font-size: 10px; color: var(--text-muted); line-height: 1.2; white-space: nowrap; } #repmax td.num, #repmax th.num { padding-left: 12px; }
 .empty { color: var(--text-muted); padding: 28px 0; text-align: center; font-size: 13px; }
 .gate { max-width: 400px; margin: 72px auto; background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 22px; } .gate h2 { font-size: 15px; margin: 0 0 6px; } .gate p { color: var(--text-secondary); font-size: 13px; margin: 0 0 14px; }
 .gate input { width: 100%; font: inherit; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--axis); background: var(--page); color: var(--text-primary); margin-bottom: 10px; }
@@ -381,13 +382,30 @@ function renderPrTable() {
 /* ---- rep-max board ---- */
 function renderRepMax() {
   const host = document.getElementById("repmax"), note = document.getElementById("repmax-note");
+  /* From the logs: the heaviest load done for at least N reps. Each cell names its set, date and cell. */
+  const fromLogs = (state.data.repMaxFromLogs ?? []).filter((b) => b.lift.family === state.family && b.cells.length);
+  const parts = [];
+  if (fromLogs.length) {
+    const counts = [...new Set(fromLogs.flatMap((b) => b.cells.map((c) => c.reps)))].sort((a, b) => a - b);
+    const cell = (c) => {
+      if (!c) return { text: "", num: true };
+      const el = document.createElement("span"); el.textContent = `${c.kg}`;
+      el.title = `${c.kg} kg × ${c.setReps} on ${fmtDate(c.date, { day: "numeric", month: "short", year: "numeric" })}${c.source ? ` — ${c.source}` : ""}`;
+      const d = document.createElement("div"); d.className = "rm-date"; d.textContent = `${c.setReps !== c.reps ? `×${c.setReps} · ` : ""}${fmtDate(c.date, { month: "short", year: "2-digit" })}`; el.appendChild(d);
+      return { el, num: true };
+    };
+    const h = document.createElement("div"); h.className = "note"; h.style.margin = "0 0 6px";
+    h.textContent = `From your logs — the heaviest load done for at least that many reps, with the month it was done; "×5" means a set with more reps proves it${state.family === "pull" ? "; body + added load" : ""}. Hover a value for the set and the workbook cell.`;
+    parts.push(h, buildTable(["Lift", ...counts.map((r) => ({ text: `${r}RM`, num: true }))], fromLogs.map((b) => [b.lift.label, ...counts.map((r) => cell(b.cells.find((c) => c.reps === r)))])));
+  }
   const board = state.data.repMax.filter((b) => b.lift.family === state.family || state.family === "all");
-  if (!board.length) { host.replaceChildren(emptyNote("No rep maxes recorded for this family.")); note.textContent = ""; return; }
+  if (!board.length) { host.replaceChildren(...(parts.length ? parts : [emptyNote("No rep maxes recorded for this family.")])); note.textContent = ""; return; }
   const reps = [...new Set(board.flatMap((b) => b.points.map((p) => p.reps)))].sort((a, b) => a - b);
   const rows = board.map((b) => [b.lift.label, ...reps.map((r) => { const p = b.points.find((q) => q.reps === r); return { text: p ? `${p.kg}` : "", num: true }; }),
     { text: `${b.best.e1rm.toFixed(1)}`, num: true }, { text: b.curve ? `k=${b.curve.k.toFixed(4)} (${b.curve.points} pts)` : "Wendler (too few points)", num: false }]);
-  host.replaceChildren(buildTable(["Lift", ...reps.map((r) => ({ text: `${r}RM`, num: true })), { text: "Best e1RM", num: true }, "Curve"], rows));
-  note.textContent = `kg at each rep count · as of ${fmtDate(board[0].asOf, { day: "numeric", month: "short", year: "numeric" })} · Wendler's k is 0.0333; a smaller k means your reps cost less`;
+  const sheetHead = document.createElement("div"); sheetHead.className = "note"; sheetHead.style.margin = parts.length ? "18px 0 6px" : "0 0 6px"; sheetHead.textContent = "From the long-term sheet — the board your rep curve is fitted to";
+  host.replaceChildren(...parts, sheetHead, buildTable(["Lift", ...reps.map((r) => ({ text: `${r}RM`, num: true })), { text: "Best e1RM", num: true }, "Curve"], rows));
+  note.textContent = `kg · the sheet's board as of ${fmtDate(board[0].asOf, { day: "numeric", month: "short", year: "numeric" })} · Wendler's k is 0.0333; a smaller k means your reps cost less`;
 }
 
 /* ---- block tracker: a table with a sparkline per lift ---- */

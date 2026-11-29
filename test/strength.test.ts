@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
-  analyseBlockLift, cleanLiftName, dots, estimate1Rm, fitPersonalCurve, personal, relativeStrength, repsToFailure, resolveLift, topSet, wendler,
+  analyseBlockLift, cleanLiftName, dots, estimate1Rm, fitPersonalCurve, personal, relativeStrength, repMaxesFromSets, repsToFailure, resolveLift, topSet, wendler,
 } from "../src/domain/strength.js";
 import { readWorkbook } from "../src/ingest/xlsx.js";
 
@@ -154,5 +154,22 @@ describe("accessories that mention a main lift's angle stay accessories", () => 
     expect(resolveLift("2. Incline DB Press").slug).toBe("incline-db-press");
     expect(resolveLift("Landmine row").family).toBe("row");
     expect(resolveLift("Heel Raised Upright SSB").slug).toBe("ssb-squat-upright");
+  });
+});
+
+describe("repMaxesFromSets — the heaviest load done for at least N reps", () => {
+  const lift = { slug: "squat", family: "squat" as const, label: "Back squat" };
+  const set = (date: string, kg: number, reps: number) => ({ lift, date, kg, reps, source: `Log.xlsx Sheet1!B${reps}` });
+  it("lets a heavier set for more reps prove the lower counts too", () => {
+    const [board] = repMaxesFromSets([set("2030-01-01", 100, 5), set("2030-02-01", 110, 2), set("2030-03-01", 80, 12)], [1, 2, 3, 5, 8, 12, 15]);
+    expect(board!.cells.map((c) => [c.reps, c.kg, c.setReps])).toEqual([[1, 110, 2], [2, 110, 2], [3, 100, 5], [5, 100, 5], [8, 80, 12], [12, 80, 12]]);
+    expect(board!.cells[2]!.source).toBe("Log.xlsx Sheet1!B5");
+  });
+  it("credits a tie to the first time it was done", () => {
+    const [board] = repMaxesFromSets([set("2030-05-01", 100, 5), set("2030-01-01", 100, 5)], [5]);
+    expect(board!.cells[0]!.date).toBe("2030-01-01");
+  });
+  it("ignores empty sets", () => {
+    expect(repMaxesFromSets([set("2030-01-01", 0, 5), set("2030-01-01", 50, 0)])).toEqual([]);
   });
 });
