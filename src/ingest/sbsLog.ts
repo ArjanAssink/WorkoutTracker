@@ -110,6 +110,25 @@ export function findBlocks(header: Cell[], above: Cell[] = []): Block[] {
 /** A note that opens with sets: `3,3,3,3,2 …`, `100x3,3,2 …` — two or more numbers in set notation. */
 const SET_NOTATION = /^\s*(?:\d+(?:[.,]\d+)?x)?\d+(?:\s*,\s*(?:\d+(?:[.,]\d+)?x)?\d+)+(?=\s|$)/i;
 
+/** More reps than this in one set is a typo, not a set. */
+const MAX_REPS = 100;
+
+/**
+ * The Video or Notes cell sometimes names the exercise actually done that week, when it was
+ * swapped for the programmed one ("Landmine Press" beside "Incline Bench"). A short name with an exercise word in it and none of a remark's words is read as
+ * such a swap; anything else is a note.
+ */
+const EXERCISE_WORD = /\b(?:press|ohp|raises?|curls?|rows?|fl(?:y|ies|yes)|ext(?:ension|ention)?|pulldowns?|pull-?ups?|chin-?ups?|squats?|deadlifts?|rdls?|lunges?|dips?|shrugs?|prayer|pushdowns?|push-?ups?|hang|calf|thrust|landmine|bench|facepulls?|crunch(?:es)?|plank|good ?mornings?|carry|kickbacks?|swings?)\b/i;
+const REMARK_WORD = /\b(?:ivm|voelde|voelt|felt|skip\w*|gestopt|stopped|last|na|because|due|te|was|maar|nog|weer|focus|met|with|instead|ipv|then|after|more|less|bij|op|door|tijdens|niet|geen|avg|hr|bpm|min|klaar|reps?|sets?|rir|kg|deed|gedaan|done|did|easy|hard|zwaar|licht|beter|better|worse|next|volgende|time|keer|tot|to|and|en|of|the|de|het|een|aan|al|van|om|voor|for|wennen|superset|zuur|fucked|sore|pijn)\b|\d/i;
+export function swappedExercise(cell: string, programmed: string): string | undefined {
+  const t = cell.trim();
+  const words = t.split(/\s+/);
+  if (words.length < 2 || words.length > 7 || t.length > 50) return undefined;
+  if (!EXERCISE_WORD.test(t) || REMARK_WORD.test(t.replace(/^\d{1,2}\.\s*/, "").replace(/\s\d{1,2}\.\s/g, " "))) return undefined;
+  const same = (a: string) => resolveLift(a).slug.replace(/s$/, "");
+  return same(t) === same(programmed) ? undefined : t;
+}
+
 const SKIP_RESULT = /^(removed|skip|\?+$|-+$|n\/?a$)/i;
 
 /**
@@ -135,7 +154,14 @@ export function blockSets(layout: Layout, result: Cell, kg: number | undefined, 
   if (!written || SKIP_RESULT.test(written)) return [];
   const restPause = /^rp\s*:/i.test(written);
   written = written.replace(/^rp\s*:/i, "").replace(/[()]/g, "").trim();
-  const parsed = parseSetTokens(written, kg);
+  // A sentence after the numbers ("12, top set, then back-off sets") is a remark, kept in
+  // the notes; only the notation before it is sets.
+  const prose = /[a-z]{3,}/i.exec(written.replace(/myo|bw/gi, ""));
+  if (prose) written = written.slice(0, written.search(new RegExp(`\\b${prose[0]}`, "i"))).replace(/[\s,;]+$/, "");
+  // A comma lost between two counts ("12,15,1512") is not a set of 1,512 reps.
+  const parsed = parseSetTokens(written, kg).filter((s) => s.reps <= MAX_REPS)
+    // "20x50" on a 100 kg row is twenty reps at 50 kg, written the other way round.
+    .map((s) => (kg && typeof s.kg === "number" && s.kg < kg * 0.5 && s.reps >= kg * 0.5 && s.reps <= kg * 1.5 && s.kg <= 30 ? { ...s, kg: s.reps, reps: s.kg } : s));
   return restPause ? parsed.map((s, i) => (i === 0 ? s : { ...s, restPause: true })) : parsed;
 }
 
@@ -224,15 +250,19 @@ export function parseSbsSheet(rows: Cell[][], sheet: string): SbsReport {
       const rirLast = b.rirLast !== undefined ? num(r[b.rirLast] ?? null) : undefined;
       const rir = b.layout === "last-set-rir" ? rirLast : num(perSet) === undefined ? parseRir(perSetText) : undefined;
       const dateCell = extra ? extra.cell : dateCells[k];
+      const swapCol = [b.video, b.notes].find((c) => c !== undefined && swappedExercise(text(r[c]), name) !== undefined);
+      const swapped = swapCol !== undefined ? swappedExercise(text(r[swapCol]), name)! : undefined;
       const cells = [
         `${cellRef(i, extra ? b.from - 1 : 0)} exercise`, `${cellRef(i, b.weight)} weight`,
         ...(fromNote ? [`${cellRef(i, b.notes!)} result (in the note)`] : b.result !== undefined ? [`${cellRef(i, b.result)} result`] : []),
         ...(b.notes !== undefined && !fromNote && text(r[b.notes]) ? [`${cellRef(i, b.notes)} notes`] : []),
         ...(dateCell ? [`${dateCell} date`] : []),
       ];
+      if (swapped !== undefined) cells.splice(1, 0, `${cellRef(i, swapCol!)} exercise done instead`);
       report.entries.push({
-        date, session, exercise: name, lift: resolveLift(name),
-        rowKg: kg, target: perSetText, rir, sets, notes, cells, week: b.week, sheet,
+        date, session, exercise: swapped ?? name, lift: resolveLift(swapped ?? name),
+        rowKg: kg, target: perSetText, rir, sets, notes: swapped !== undefined ? [`instead of: ${name}`, notes].filter(Boolean).join(" | ") : notes,
+        cells, week: b.week, sheet,
       });
     });
   }

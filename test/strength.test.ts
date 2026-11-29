@@ -144,3 +144,15 @@ describe("xlsx reader", () => {
     expect(pr.some((r) => r.includes(null))).toBe(true); // #N/A cells come back null
   });
 });
+
+describe("accessories that mention a main lift's angle stay accessories", () => {
+  it("keeps incline rows, curls, raises and flies off the incline press", () => {
+    for (const n of ["4. Incline DB Lateral Raise", "Low Incline DB Fly", "DB 3. Incline Rows", "3. Incline DB curl", "2. Incline DB Row"]) {
+      expect(resolveLift(n).family).toBe("other");
+    }
+    expect(resolveLift("Landmine Single Arm OHP").family).toBe("other");
+    expect(resolveLift("2. Incline DB Press").slug).toBe("incline-db-press");
+    expect(resolveLift("Landmine row").family).toBe("row");
+    expect(resolveLift("Heel Raised Upright SSB").slug).toBe("ssb-squat-upright");
+  });
+});

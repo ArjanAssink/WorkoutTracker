@@ -44,6 +44,7 @@ async function main(): Promise<void> {
       for (const [n, c] of [...names].sort((a, b) => b[1] - a[1])) console.log(`    ${String(c).padStart(3)}  ${n}`);
       for (const u of report.undatedSessions) console.log(`    undated ${u}`);
       for (const u of report.unread) console.log(`    unread ${u.date} ${u.exercise}: ${u.written}`);
+      for (const e of report.entries.filter((x) => x.notes.startsWith("instead of:"))) console.log(`    swap ${e.date} ${(e.notes.split(" | ")[0] ?? "").slice(12)} → ${e.exercise}`);
       for (const e of report.entries.filter((x) => x.notes.includes("written:"))) console.log(`    ${e.date} ${e.exercise}: ${JSON.stringify(e.sets)}  [${e.notes}]`);
     }
     records.push(...toSetRecords(report.entries, program, now, "sbs-log", { file }));

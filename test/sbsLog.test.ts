@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { exerciseVariant, resolveLift } from "../src/domain/strength.js";
-import { blockSets, cellDate, parseSbsSheet, parseSbsWorkbook } from "../src/ingest/sbsLog.js";
+import { blockSets, cellDate, parseSbsSheet, parseSbsWorkbook, swappedExercise } from "../src/ingest/sbsLog.js";
 import { cellRef, sheetRef, type Cell } from "../src/ingest/xlsx.js";
 import { provenance } from "../scripts/import-block-log.js";
 
@@ -185,5 +185,31 @@ describe("provenance — every row points back at its cells", () => {
     expect(provenance("/some/folder/Block.xlsx", "4x wk1-5", ["A6 exercise", "F6 result"]))
       .toEqual({ sourceFile: "Block.xlsx", sourceCells: "'4x wk1-5'!A6 exercise · '4x wk1-5'!F6 result" });
     expect(provenance(undefined, undefined, undefined)).toEqual({});
+  });
+});
+
+describe("what a hand-written result really says", () => {
+  it("reads only the notation before a remark", () => {
+    expect(blockSets("rep-out", "12, top set, then 3x5x60kg back-offs", 100, 5, 5)).toEqual([{ kg: 100, reps: 12 }]);
+    expect(blockSets("rep-out", "11,7,stopped, tired", 20, 12, 3)).toEqual([{ kg: 20, reps: 11 }, { kg: 20, reps: 7 }]);
+    expect(blockSets("rep-out", "12,MYO 12", 10, 12, 3)).toHaveLength(2);
+  });
+  it("drops a count no set could have, and turns round reps × kg", () => {
+    expect(blockSets("rep-out", "12,15,1512", 10, 15, 3)).toEqual([{ kg: 10, reps: 12 }, { kg: 10, reps: 15 }]);
+    expect(blockSets("rep-out", "20x50", 100, 5, 3)).toEqual([{ kg: 50, reps: 20 }]);
+  });
+});
+
+describe("swappedExercise — the exercise written in the notes instead of the programmed one", () => {
+  it("reads a short exercise name as the swap", () => {
+    expect(swappedExercise("Landmine Single Arm Press", "2. Incline Bench")).toBe("Landmine Single Arm Press");
+    expect(swappedExercise("DB 3. Incline Rows", "Cable Lat Pulldown")).toBe("DB 3. Incline Rows");
+  });
+  it("leaves remarks, numbers and the same exercise alone", () => {
+    expect(swappedExercise("rug al zuur van RDLs", "T-bar rows")).toBeUndefined();
+    expect(swappedExercise("skipped due to the shoulder", "Bench")).toBeUndefined();
+    expect(swappedExercise("avg hr 130bpm (90-160)", "Calf Raise")).toBeUndefined();
+    expect(swappedExercise("butterfly raises", "Butterfly raise")).toBeUndefined();
+    expect(swappedExercise("deep", "Squat")).toBeUndefined();
   });
 });

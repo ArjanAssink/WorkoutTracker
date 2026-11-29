@@ -434,6 +434,13 @@ npm run sbs -- "SBS Hypertrophy Template June 2021.xlsx" "AtS 2.0 last set RIR M
   the note (`3,3,3,3,2 felt light`) is read from the note.
 - **Sessions written by hand below the grid** are read too: a dated row inside a week's
   block, then exercises named in the column left of that week's Weight.
+- **A remark after the numbers** (`12, top set, then back-offs`) is a note: only the
+  notation before it is sets. A count over 100 is a lost comma and is dropped; `20x50` on a
+  100 kg row is twenty reps at 50 kg and is turned round.
+- **A swapped exercise**: when the Video or Notes cell holds a short exercise name and no
+  remark ("Landmine Press" beside "Incline Bench"), that is what was done. The row is stored
+  under it, with `instead of: <programmed name>` in its notes and the cell marked
+  `exercise done instead` in its provenance. `--verbose` lists every swap.
 - **Training-max rows** (`… TM`, `single @8`) are skipped, and so is anything in a week with
   no date: after a block ended the sheet carries accessory numbers forward, which is
   planning, not training.

@@ -76,9 +76,19 @@ export function exerciseVariant(raw: string): string | undefined {
   return m ? m[1] : undefined;
 }
 
+/**
+ * Isolation and accessory work that happens to mention a main lift's equipment or angle:
+ * "Incline DB Lateral Raise", "Incline DB Fly", "Incline DB Row", "Landmine OHP". Without
+ * this check they would resolve to the incline press or the overhead press and put a light
+ * lateral raise on the bench chart. They stay
+ * their own lift, in the "other" family, like any unknown name.
+ */
+const ACCESSORY = /\bfl(?:y|ies|yes)\b|\braises?\b|\bcurls?\b|\bshrugs?\b|pull-?overs?|pull-?downs?|push-?downs?|\bext(?:ension|ention)?s?\b|\blandmine\b(?!.*\brow)|\bincl(?:ine)?\b.*\brows?\b|\brows?\b.*\bincl(?:ine)?\b/i;
+
 export function resolveLift(raw: string): Lift {
   const name = cleanLiftName(raw);
-  for (const [pattern, lift] of LIFT_RULES) if (pattern.test(name)) return lift;
+  const accessory = ACCESSORY.test(name);
+  for (const [pattern, lift] of LIFT_RULES) if (!accessory || lift.family === "row" || lift.family === "other") { if (pattern.test(name)) return lift; }
   // Unknown lifts stay distinct rather than vanishing into "other", same as activities.
   const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "unknown";
   return { slug, label: name || "Unknown", family: "other" };
