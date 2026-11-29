@@ -131,6 +131,12 @@ against every other, and relabelling a slug changes identity.
 
 ## In flight (pick up here)
 
+0. **Old program workbooks** (2026-11-29): `npm run sbs -- *.xlsx` (`src/ingest/sbsLog.ts`)
+   reads the SBS / AtS 2.0 workbooks into `set` rows (source `sbs-log`), dry-run verified on
+   all nine filled files, **not yet written to the live table**. Set rows now carry
+   `variant` (the `N.` bench notch, `exerciseVariant`); the Strength page does not group by
+   it yet. The rest of the personal archive (RP, AtS 1.0, 5/3/1, Greyskull, RPT, free-text
+   logs, 2011–2025) is sorted in its gitignored folder's INVENTORY.md and still needs parsers.
 1. **Block-log importer is live** (`npm run block -- file.xlsx --program NAME`; see
    README "The weekly log"). Still open: the long-term sheet's "Squat" column mixes SSB and
    straight bar (145×10 is SSB); the `set` rows are only read for their top set so far —

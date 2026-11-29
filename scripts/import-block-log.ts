@@ -16,19 +16,24 @@ import { parseArgs } from "node:util";
 import process from "node:process";
 import { loadTableTarget } from "../src/config/index.js";
 import { parseBlockLog, type ExerciseEntry } from "../src/ingest/blockLog.js";
+import { exerciseVariant } from "../src/domain/strength.js";
 import { readWorkbook } from "../src/ingest/xlsx.js";
 import { LiftRepository, type SetRecord } from "../src/storage/liftRepository.js";
 
-export function toSetRecords(entries: ExerciseEntry[], program: string, now: string): SetRecord[] {
-  return entries.map((e) => ({
+export function toSetRecords(entries: ExerciseEntry[], program: string, now: string, source = "block-log"): SetRecord[] {
+  return entries.map((e) => {
+    const variant = exerciseVariant(e.exercise);
+    return {
     kind: "set", date: e.date, program, session: e.session, exercise: e.exercise,
+    ...(variant ? { variant } : {}),
     lift: e.lift.slug, family: e.lift.family, label: e.lift.label,
     ...(e.rowKg !== undefined ? { rowKg: e.rowKg } : {}),
     ...(e.rir !== undefined ? { rir: e.rir } : {}),
     sets: JSON.stringify(e.sets),
     ...(e.notes ? { notes: e.notes } : {}),
-    source: "block-log", recordedAt: now,
-  }));
+    source, recordedAt: now,
+  } satisfies SetRecord;
+  });
 }
 
 async function main(): Promise<void> {

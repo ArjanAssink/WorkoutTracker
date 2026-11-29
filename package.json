@@ -24,6 +24,7 @@
     "rescore": "npm run build --silent && node --env-file-if-exists=.env dist/scripts/rescore.js",
     "lifts": "npm run build --silent && node --env-file-if-exists=.env dist/scripts/import-lifts.js",
     "block": "npm run build --silent && node --env-file-if-exists=.env dist/scripts/import-block-log.js",
+    "sbs": "npm run build --silent && node --env-file-if-exists=.env dist/scripts/import-sbs.js",
     "strava": "npm run build --silent && node --env-file-if-exists=.env dist/scripts/import-strava.js",
     "dedupe": "npm run build --silent && node --env-file-if-exists=.env dist/scripts/dedupe-workouts.js"
   },

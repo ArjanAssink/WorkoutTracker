@@ -59,6 +59,8 @@ export interface SetRecord {
   session: string;
   /** The row's name as written ("Slow Chinups (palms in)"); `lift` is what it resolved to. */
   exercise: string;
+  /** The `N.` prefix of the name — a bench notch, say — so variants of one lift can be grouped. */
+  variant?: string;
   lift: string;
   family: LiftFamily;
   label: string;

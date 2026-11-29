@@ -411,6 +411,43 @@ series of cable raises would bury the lifts the page is for. The chart has a **S
 control (all / 5 y / 2 y / 1 y) because weekly points on a thirteen-year axis are a smear;
 the tiles stay all-time, since "best" means best ever.
 
+### The program workbooks (SBS / Average to Savage 2.0)
+
+Older blocks were run in the program author's workbooks: one sheet per weekly frequency, a
+seven- or eight-column block per week (Weight, reps per set, targets, set goal, the result,
+Video, Notes) and a "Day N" row whose Notes cell carries the session's date. They have
+their own importer, which takes any number of files; each file is one program:
+
+```bash
+npm run sbs -- "SBS Hypertrophy Template June 2021.xlsx" "AtS 2.0 last set RIR March 2020.xlsx" --dry-run --verbose
+```
+
+- **Two layouts**, told apart by the header: *rep-out* (a number of reps on the last set)
+  and *last set RIR* (sets completed, RIR on the last set).
+- **A bare number** in the rep-out result is the AMRAP last set. The normal sets before it
+  are rebuilt from the sheet's prescription and flagged `assumed` — the sheet never recorded
+  them, so they must never compete with a written set.
+- **A written result** goes through the same notation parser as the weekly log: `16,9,8`
+  is reps at the prescribed weight, `105x1,100x9,7, 90x8` explicit weights with bare numbers
+  inheriting, `rp:19,5,3` rest-pause, `3 MYO` in the set goal marks match sets, and
+  `removed`, `?`, `skipped …` are sets not done. A result left blank with the sets typed in
+  the note (`3,3,3,3,2 felt light`) is read from the note.
+- **Sessions written by hand below the grid** are read too: a dated row inside a week's
+  block, then exercises named in the column left of that week's Weight.
+- **Training-max rows** (`… TM`, `single @8`) are skipped, and so is anything in a week with
+  no date: after a block ended the sheet carries accessory numbers forward, which is
+  planning, not training.
+- Text weights, substitutions in the Video column, notes and session remarks are kept in the
+  row's notes, word for word.
+
+### Exercise names and variants
+
+Names are stored exactly as written. An `N.` in the name — `2. Incline DB Press`,
+`SA crossbody 4. incline DB Lateral Raise` — is the bench notch, and a notch moves the
+weight, so every set row carries it as `variant`. The lift itself is resolved without it,
+so stored rows keep their identity and the variants of one lift can be grouped or split.
+`2)` in a coach's sheet is exercise order and is not a variant.
+
 ### Estimating a one-rep max
 
 The sheet uses Wendler's `w × reps × 0.0333 + w`, which is Epley to 0.1%. It is fine at low

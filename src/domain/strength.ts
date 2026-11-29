@@ -62,6 +62,20 @@ export function cleanLiftName(raw: string): string {
   return raw.replace(/^\s*\d+\.\s*/, "").replace(/\s*\bTM\b\s*$/i, "").replace(/\s+/g, " ").trim();
 }
 
+/**
+ * The setting a name's `N.` prefix records — `2. Incline DB Press` is the incline bench at
+ * notch 2. The number may also sit mid-name. A notch, grip or stance moves the weight, so the variant is kept beside the lift
+ * for grouping rather than folded into it; the lift slug stays the same so stored rows keep
+ * their identity. `2)` is exercise order in a coach's sheet, not a setting, and is ignored.
+ */
+export function exerciseVariant(raw: string): string | undefined {
+  // Usually first ("2. Incline DB Press"), sometimes mid-name ("SA crossbody 4. incline DB
+  // Lateral Raise", "Chest Supported on end of 4. Incl Bench"): a standalone 1–2 digit number
+  // and a full stop, then a word.
+  const m = /(?:^|\s)(\d{1,2})\.\s*[A-Za-z]/.exec(raw);
+  return m ? m[1] : undefined;
+}
+
 export function resolveLift(raw: string): Lift {
   const name = cleanLiftName(raw);
   for (const [pattern, lift] of LIFT_RULES) if (pattern.test(name)) return lift;

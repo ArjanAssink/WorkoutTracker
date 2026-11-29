@@ -22,6 +22,10 @@ export interface LoggedSet {
   uncertain?: boolean;
   /** A myo-rep match set. */
   myo?: boolean;
+  /** Prescribed by the program sheet and not written down — the sheet records only the last set. */
+  assumed?: boolean;
+  /** A rest-pause mini-set (`rp:19,5,3` — the sets after the first). */
+  restPause?: boolean;
 }
 
 export interface ExerciseEntry {
