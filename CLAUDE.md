@@ -359,6 +359,12 @@ malformed envelope still returns 400. Keep that asymmetry.
   the `heartrate` table, a GPX to `routes`. Tags (`tags` table, `domain/tags.ts`) are the
   person's own writing: every import Replace-upserts the workout row, so anything stored on
   it by hand would be erased.
+- **The export is every table, so a new table must join it.** `GET /api/export`
+  (`functions/exportData.ts`, `domain/dataExport.ts`, `storage/tableDump.ts`) dumps each
+  table in `EXPORT_TABLES` by the `<userId>|` PartitionKey range and adds `derived`
+  (weeks, summaries, zones, recovery, readiness, patterns, strength). Add any new table to
+  `EXPORT_TABLES`; settings keys naming a token or secret are redacted — keep secrets keyed
+  that way. The button lives in `nav.js`'s "⋯" overflow (wide) / hamburger (narrow).
 - **Body weight is not a workout.** Separate domain (`bodyWeight.ts`), separate table and
   repository, one row per local day, earliest reading wins. The export parser delivers it
   through the `onBodyMass` hook rather than a second pass over a 500 MB file. The weight
