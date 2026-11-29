@@ -403,8 +403,11 @@ taken to failure, so they track the trend without competing for the "best" tile,
 sets taken to failure can win.
 
 Pull-ups and chin-ups are a family of their own. The log's number is the added load (0 is
-bodyweight), the estimate is made on bodyweight plus that load, and the result is shown back
-as added load — "+25 kg" — which is how a weighted pull-up is thought about. Weight-assisted
+bodyweight). The estimate is made on the whole load moved — the weigh-in nearest the session
+(within ten days) plus that load — and the page shows that total, with the split beside it:
+"105 kg × 5 (80 body + 25)". The tooltip also gives the added load and its e1RM. A session
+with no weigh-in nearby is left off, since its total is unknown. The API keeps `kg` and
+`e1rm` as the added load and carries the total as `loadKg`. Weight-assisted
 variants are stored but never charted; their number is assistance, not load. Accessory
 lifts the name rules do not recognise are stored too, but kept off the chart — eighty
 series of cable raises would bury the lifts the page is for. The chart has a **Since**

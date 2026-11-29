@@ -217,7 +217,16 @@ const LIFTS = (() => {
     skipped: 1, stopped: 1, reduced: 2, sources: [{ file: "Preview log.xlsx", cell: "Sheet1!H12", date: day(from), note }, { file: "Preview log.xlsx", cell: "Sheet1!H19", date: day(to), note: "easing back in" }], ...extra,
   });
   return {
-    prs: [series("squat", "Squat", "squat", 140, 300), series("bench", "Bench", "bench", 100, 180)],
+    prs: [series("squat", "Squat", "squat", 140, 300), series("bench", "Bench", "bench", 100, 180), {
+      // Weighted pull-ups as the API sends them: `kg`/`e1rm` are the added load, `loadKg` the whole.
+      lift: { slug: "pull-up", family: "pull", label: "Pull-up" },
+      points: Array.from({ length: 26 }, (_, i) => {
+        const bw = Math.round((82 - i * 0.15) * 10) / 10, added = 10 + Math.round(i / 3) * 2.5, reps = 5, total = bw + added;
+        const e1 = Math.round(total * (1 + reps / 30) * 10) / 10;
+        return { date: day((25 - i) * 28), reps, kg: added, loadKg: total, bodyweightKg: bw, bodyweightSource: "weight-table", e1rm: Math.round((e1 - bw) * 10) / 10, e1rmWendler: Math.round((e1 - bw) * 10) / 10,
+          estimator: "wendler", lowConfidence: false, relative: Math.round(e1 / bw * 1000) / 1000, dots: 0, source: "block-log", session: "Preview" };
+      }),
+    }],
     repMax: [], blocks: [], weightsJoined: 0,
     setbacks: [
       setback("shoulder", 190, 160, ["BJJ"], "shoulder tweaked rolling yesterday", { side: "R" }),

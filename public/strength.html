@@ -186,8 +186,14 @@ function writeStored(n, v) { try { v ? localStorage.setItem(n, v) : localStorage
 const SLOTS = { squat: 1, bench: 2, deadlift: 3, ohp: 4, "ssb-squat": 5, "buffalo-bench": 6, "close-grip-bench": 7, rdl: 8, "pull-up": 7, "chin-up": 8, "ssb-squat-upright": 7, "bulgarian-split-squat": 8, "sg-rdl": 6, "t-bar-row": 7 };
 const color = (slug) => (SLOTS[slug] ? `var(--cat-${SLOTS[slug]})` : "var(--cat-rest)");
 const FAMILY_LABEL = { squat: "Squat", bench: "Bench", deadlift: "Deadlift", press: "Press", pull: "Pull-up", row: "Row", other: "Other" };
-/* A pull-up's numbers are the added load; the body is the rest of the bar. */
-const setText = (p) => `${p.loadKg !== undefined ? "+" : ""}${p.kg} kg × ${p.reps}${p.rir !== undefined ? ` @ ${p.rir} RIR` : ""}`;
+/* A bodyweight lift (pull-up, chin-up) is shown as the whole load moved: the body as weighed nearest
+   that session plus the plate. The API keeps `kg` and `e1rm` as the added load; `loadKg` is the total. */
+const isBodyweight = (p) => p.loadKg !== undefined;
+const setText = (p) => isBodyweight(p)
+  ? `${p.loadKg} kg × ${p.reps}${p.rir !== undefined ? ` @ ${p.rir} RIR` : ""} (${p.bodyweightKg} body ${p.kg < 0 ? "−" : "+"} ${Math.abs(p.kg)})`
+  : `${p.kg} kg × ${p.reps}${p.rir !== undefined ? ` @ ${p.rir} RIR` : ""}`;
+/* The estimated single under the chosen estimator, as total load for a bodyweight lift. */
+const e1Of = (p, est = state.estimator) => (est === "wendler" ? p.e1rmWendler : p.e1rm) + (isBodyweight(p) ? p.bodyweightKg : 0);
 const MEASURE = {
   e1rm:     { label: "estimated 1RM", unit: "kg", fmt: (v) => `${v.toFixed(1)} kg`, axis: (v) => `${Math.round(v)}` },
   relative: { label: "× bodyweight",  unit: "×",  fmt: (v) => `${v.toFixed(2)}×`,   axis: (v) => v.toFixed(1) },
@@ -228,7 +234,7 @@ function emptyNote(t) { const d = document.createElement("div"); d.className = "
 
 /* ---- value of a point under the current measure/estimator ---- */
 function valueOf(p) {
-  const e1 = state.estimator === "wendler" ? p.e1rmWendler : p.e1rm;
+  const e1 = e1Of(p);
   if (state.measure === "e1rm") return e1;
   if (!p.bodyweightKg) return undefined;
   // Relative and DOTS are recomputed from the chosen estimator so the toggles compose.
@@ -299,7 +305,7 @@ const diamond = (cx, cy, r) => `M${cx},${cy - r}L${cx + r},${cy}L${cx},${cy + r}
 function renderPr() {
   const host = document.getElementById("pr-chart"), note = document.getElementById("pr-note"), legend = document.getElementById("pr-legend");
   const m = MEASURE[state.measure];
-  document.getElementById("pr-title").textContent = `${m.label} over time — ${FAMILY_LABEL[state.family]}${state.family === "pull" ? " (added load)" : ""}`;
+  document.getElementById("pr-title").textContent = `${m.label} over time — ${FAMILY_LABEL[state.family]}${state.family === "pull" ? " (body + added load)" : ""}`;
   const series = state.data.prs.filter((s) => s.lift.family === state.family).map((s) => ({ ...s, pts: s.points.filter(inRange).map((p) => ({ ...p, v: valueOf(p) })).filter((p) => p.v !== undefined) })).filter((s) => s.pts.length);
   if (!series.length) { host.replaceChildren(emptyNote(state.measure === "e1rm" ? "No PR entries for this family." : "No entries with a bodyweight to normalise against.")); legend.replaceChildren(); note.textContent = ""; return; }
   const all = series.flatMap((s) => s.pts);
@@ -346,8 +352,8 @@ function renderPr() {
       svg.appendChild(p.submax ? svgEl("path", { class: `pt mark${p.lowConfidence ? " low" : ""}`, d: diamond(cx, cy, 6), style }) : svgEl("circle", { class: `pt mark${p.lowConfidence ? " low" : ""}`, cx, cy, r: 4.5, style }));
       attachTip(hit, `${s.lift.label} · ${fmtDate(p.date, { day: "numeric", month: "short", year: "numeric" })}`, [
         [m.label, m.fmt(p.v), c], ["set", setText(p), null],
-        ...(p.loadKg !== undefined ? [["on the bar", `${p.loadKg} kg incl. body`, null]] : []),
-        [p.estimator === "personal" ? "e1RM (your curve)" : "e1RM (Wendler)", `${p.loadKg !== undefined ? "+" : ""}${(state.estimator === "wendler" ? p.e1rmWendler : p.e1rm).toFixed(1)} kg`, null],
+        ...(isBodyweight(p) ? [["added load", `${p.kg < 0 ? "−" : "+"}${Math.abs(p.kg)} kg`, null], ["e1RM added load", `${(e1Of(p) - p.bodyweightKg) < 0 ? "−" : "+"}${Math.abs(e1Of(p) - p.bodyweightKg).toFixed(1)} kg`, null]] : []),
+        [p.estimator === "personal" ? "e1RM (your curve)" : "e1RM (Wendler)", `${e1Of(p).toFixed(1)} kg`, null],
         ...(p.bodyweightKg ? [["bodyweight" + (p.bodyweightSource === "sheet" ? " (sheet)" : ""), `${p.bodyweightKg} kg`, null]] : []),
         ...(p.session ? [["session", p.session, null]] : []), ...(p.program ? [["program", p.program, null]] : []),
         ...(p.submax ? [["note", `not to failure — read as ${p.reps + p.rir} reps`, null]] : []), ...(p.lowConfidence ? [["note", "11+ reps: extrapolated", null]] : [])]);
@@ -369,7 +375,7 @@ function renderPrTable() {
   const tbl = document.getElementById("setback-table"); tbl.hidden = false; if (state.chartSpan) renderSetbackTable(...state.chartSpan); else tbl.replaceChildren();
   const series = state.data.prs.filter((s) => s.lift.family === state.family); const rows = series.flatMap((s) => s.points.filter(inRange).map((p) => ({ s, p }))).sort((a, b) => b.p.date.localeCompare(a.p.date));
   document.getElementById("pr-table").replaceChildren(buildTable(["Date", "Lift", "Set", { text: "e1RM (yours)", num: true }, { text: "e1RM (Wendler)", num: true }, { text: "BW", num: true }, { text: "× BW", num: true }, { text: "DOTS", num: true }, "Program"],
-    rows.map(({ s, p }) => [fmtDate(p.date, { day: "numeric", month: "short", year: "numeric" }), s.lift.label, setText(p), { text: p.e1rm.toFixed(1), num: true }, { text: p.e1rmWendler.toFixed(1), num: true }, { text: p.bodyweightKg ? `${p.bodyweightKg}` : "—", num: true }, { text: p.relative ? p.relative.toFixed(2) : "—", num: true }, { text: p.dots ? p.dots.toFixed(1) : "—", num: true }, p.program ?? ""])));
+    rows.map(({ s, p }) => [fmtDate(p.date, { day: "numeric", month: "short", year: "numeric" }), s.lift.label, setText(p), { text: e1Of(p, "personal").toFixed(1), num: true }, { text: e1Of(p, "wendler").toFixed(1), num: true }, { text: p.bodyweightKg ? `${p.bodyweightKg}` : "—", num: true }, { text: p.relative ? p.relative.toFixed(2) : "—", num: true }, { text: p.dots ? p.dots.toFixed(1) : "—", num: true }, p.program ?? ""])));
 }
 
 /* ---- rep-max board ---- */

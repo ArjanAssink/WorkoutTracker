@@ -342,7 +342,7 @@ malformed envelope still returns 400. Keep that asymmetry.
   `scripts/import-lifts.ts`, `scripts/import-block-log.ts`). Four record kinds share the
   `lifts` table by partition; `set` rows hold every logged set as written (JSON in a
   string column) and `getLifts` derives each session's top set with reps + RIR, flagged
-  `submax`. Pull-ups are estimated on bodyweight + load and shown as added load. The
+  `submax`. Pull-ups are estimated and shown as bodyweight (nearest weigh-in) + added load; the API's `kg`/`e1rm` stay added load, `loadKg` is the total. The
   1RM used for comparison is a per-lift personal curve, not Wendler — the lifter's 10RM sits
   at 85% of the single, not Epley's 75% — and every estimate carries its estimator. Lift
   names come from hand-written sheets: extend `LIFT_RULES` (specific before general) rather
