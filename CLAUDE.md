@@ -132,14 +132,17 @@ against every other, and relabelling a slug changes identity.
 ## In flight (pick up here)
 
 0. **Old program workbooks** (2026-11-29): `npm run sbs -- *.xlsx` (`src/ingest/sbsLog.ts`)
-   reads the SBS / AtS 2.0 workbooks into `set` rows (source `sbs-log`), dry-run verified on
-   all nine filled files, **not yet written to the live table**. Set rows now carry
+   reads the SBS / AtS 2.0 workbooks into `set` rows (source `sbs-log`); all nine filled
+   files are **live since 2026-11-29** (a snapshot from just before is in the archive folder).
+   The first live run exposed misparses the dry run had not shown — always look at the
+   Strength page after an import, not only at the row counts. The `set` partition still holds
+   77 older rows under lift slugs that no longer resolve (duplicates of current rows); the
+   user has not yet decided whether to delete them. Set rows now carry
    `variant` (the `N.` bench notch, `exerciseVariant`); the Strength page does not group by
    it yet. The rest of the personal archive (RP, AtS 1.0, 5/3/1, Greyskull, RPT, free-text
    logs, 2011–2025) is sorted in its gitignored folder's INVENTORY.md and still needs parsers.
-   Every lift record now carries `sourceFile` + `sourceCells` (README "Where every number came
-   from"); the rows already live (long-term workbook, Cable Rack block) get them only when
-   `npm run lifts` / `npm run block` are re-run. The setbacks timeline (injuries, illness and
+   Every lift record carries `sourceFile` + `sourceCells` (README "Where every number came
+   from"); all live rows have them except those 77 stale ones. The setbacks timeline (injuries, illness and
    other reasons from the log notes, with file + cell per note) is derived in that folder
    (`setbacks-tools/`) and loaded with `npm run setbacks -- setback-episodes.json --replace`;
    the Strength page draws it as bands + a strip under the e1RM chart (README "Setbacks on
