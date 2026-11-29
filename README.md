@@ -458,6 +458,11 @@ weight, so every set row carries it as `variant`. The lift itself is resolved wi
 so stored rows keep their identity and the variants of one lift can be grouped or split.
 `2)` in a coach's sheet is exercise order and is not a variant.
 
+On the Strength page the chart's lift picker shows one lift at a time; a lift logged at more
+than one notch is then split into a line per notch ("Incline DB press · 1."), with tiles and
+a rep-max table per notch. Notch n always takes categorical slot n, so a notch keeps its
+colour; sets with no notch written are grey. "All lifts" keeps each lift as one line.
+
 ### Where every number came from
 
 Every lift record — PR, rep max, training max and set row — carries `sourceFile` (the

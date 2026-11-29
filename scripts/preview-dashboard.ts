@@ -30,7 +30,7 @@ import type { RecoveryDay } from "../src/domain/recovery.js";
 import { parseWeekAnnotation, type WeekAnnotation } from "../src/domain/weekAnnotation.js";
 import { composeWeeklySummary } from "../src/domain/weeklySummary.js";
 import { composeCheckIn } from "../src/domain/milestones.js";
-import { repMaxesFromSets, type LiftFamily } from "../src/domain/strength.js";
+import { repMaxesByVariant, repMaxesFromSets, type LiftFamily } from "../src/domain/strength.js";
 import { advanceReadMarker, NOTIFICATION_ID, notificationId, presentNotification, titleOf, unreadCount, NOTIFICATION_LINKS, type AppNotification, type NotificationKind } from "../src/domain/notifications.js";
 
 // Preview labels are deliberately temporary; the Function API persists real labels.
@@ -219,6 +219,14 @@ const LIFTS = (() => {
   });
   return {
     prs: [series("squat", "Squat", "squat", 140, 300), series("bench", "Bench", "bench", 100, 180), {
+      // An incline logged at three bench notches: the lower the notch, the more weight it allows.
+      lift: { slug: "incline-db-press", family: "bench", label: "Incline DB press" },
+      points: Array.from({ length: 45 }, (_, i) => {
+        const notch = String((i % 3) + 1), kg = Math.round((34 - (i % 3) * 3 + i * 0.12) * 2) / 2, reps = 8;
+        const e1rm = Math.round(kg * (1 + reps / 30) * 10) / 10;
+        return { date: day((44 - i) * 14), reps, kg, e1rm, e1rmWendler: e1rm, estimator: "wendler", lowConfidence: false, source: "block-log", session: "Preview", program: "Preview block B", variant: notch };
+      }),
+    }, {
       // Weighted pull-ups as the API sends them: `kg`/`e1rm` are the added load, `loadKg` the whole.
       lift: { slug: "pull-up", family: "pull", label: "Pull-up" },
       points: Array.from({ length: 26 }, (_, i) => {
@@ -229,6 +237,11 @@ const LIFTS = (() => {
       }),
     }],
     repMax: [], blocks: [], weightsJoined: 0,
+    get repMaxByVariant() {
+      return repMaxesByVariant(this.prs.flatMap((s) => s.points.map((p: { date: string; kg: number; reps: number; loadKg?: number; variant?: string }) => ({
+        lift: { ...s.lift, family: s.lift.family as LiftFamily }, date: p.date, kg: p.loadKg ?? p.kg, reps: p.reps, ...(p.variant ? { variant: p.variant } : {}),
+      }))));
+    },
     get repMaxFromLogs() {
       // The real calculation over the invented sets, with a few lighter high-rep sets mixed in.
       return repMaxesFromSets(this.prs.flatMap((s) => s.points.flatMap((p: { date: string; kg: number; reps: number; loadKg?: number }, i: number) => {

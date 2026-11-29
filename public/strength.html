@@ -150,7 +150,7 @@ body > #app-force-refresh { position:fixed; z-index:10000; right:max(16px,env(sa
     <div id="kpis" class="kpis"></div>
 
     <div class="card">
-      <div class="card-head"><h2 id="pr-title">Estimated 1RM over time</h2><span class="note" id="pr-note"></span></div>
+      <div class="card-head"><h2 id="pr-title">Estimated 1RM over time</h2><span class="note" id="pr-note"></span><span class="spacer"></span><select id="lift-select" aria-label="Lift"></select></div>
       <div class="plot" id="pr-chart"></div>
       <div class="legend" id="pr-legend"></div>
       <button class="link" id="toggle-pr-table" type="button" style="margin-top:10px">Show data table</button>
@@ -176,7 +176,7 @@ body > #app-force-refresh { position:fixed; z-index:10000; right:max(16px,env(sa
 <script type="module">
 "use strict";
 const KEY_STORAGE = "workout-tracker.apiKey", THEME_STORAGE = "workout-tracker.theme";
-const state = { key: "", data: null, family: "squat", measure: "e1rm", estimator: "personal", range: "all", block: null, setbacks: "relevant" };
+const state = { key: "", data: null, family: "squat", measure: "e1rm", estimator: "personal", range: "all", block: null, setbacks: "relevant", lift: "all" };
 /* The chart and its table obey the range; the tiles are all-time, since "best" means best ever. */
 function rangeStart() { if (state.range === "all") return ""; const d = new Date(); d.setUTCFullYear(d.getUTCFullYear() - Number(state.range)); return d.toISOString().slice(0, 10); }
 const inRange = (p) => p.date >= rangeStart();
@@ -233,6 +233,27 @@ function buildTable(headers, rows) {
 const fmtDate = (iso, opts = { month: "short", year: "numeric" }) => new Date(`${iso}T12:00:00Z`).toLocaleDateString(undefined, { ...opts, timeZone: "UTC" });
 function emptyNote(t) { const d = document.createElement("div"); d.className = "empty"; d.textContent = t; return d; }
 
+/* ---- the series on show: every lift in the family, or one lift split by its bench notch ---- */
+/* A notch keeps the same hue wherever it appears: notch n takes categorical slot n, "no notch written" the grey. */
+const notchColor = (v) => (v && Number(v) >= 1 && Number(v) <= 8 ? `var(--cat-${Number(v)})` : "var(--cat-rest)");
+const notchLabel = (label, v) => (v ? `${label} · ${v}.` : `${label} · no notch written`);
+function familySeries() {
+  const base = state.data.prs.filter((s) => s.lift.family === state.family);
+  if (state.lift === "all") return base.map((s) => ({ ...s, color: color(s.lift.slug) }));
+  const s = base.find((x) => x.lift.slug === state.lift); if (!s) return [];
+  const groups = new Map(); for (const p of s.points) { const v = p.variant ?? ""; (groups.get(v) ?? groups.set(v, []).get(v)).push(p); }
+  if (groups.size === 1) return [{ ...s, color: color(s.lift.slug) }];
+  return [...groups].sort(([a], [b]) => (a === "" ? 1 : b === "" ? -1 : Number(a) - Number(b)))
+    .map(([v, points]) => ({ lift: { ...s.lift, slug: `${s.lift.slug}#${v}`, label: notchLabel(s.lift.label, v) }, points, color: notchColor(v) }));
+}
+function renderLiftSelect() {
+  const sel = document.getElementById("lift-select"); const lifts = state.data.prs.filter((s) => s.lift.family === state.family);
+  if (!lifts.some((s) => s.lift.slug === state.lift)) state.lift = "all";
+  const opt = (v, t) => { const o = document.createElement("option"); o.value = v; o.textContent = t; return o; };
+  sel.replaceChildren(opt("all", "All lifts"), ...lifts.map((s) => { const notches = new Set(s.points.map((p) => p.variant).filter(Boolean)); return opt(s.lift.slug, notches.size > 1 ? `${s.lift.label} — by notch` : s.lift.label); }));
+  sel.value = state.lift; sel.hidden = lifts.length < 2 && !lifts.some((s) => new Set(s.points.map((p) => p.variant).filter(Boolean)).size > 1);
+}
+
 /* ---- value of a point under the current measure/estimator ---- */
 function valueOf(p) {
   const e1 = e1Of(p);
@@ -246,7 +267,7 @@ function valueOf(p) {
 
 /* ---- KPIs ---- */
 function renderKpis() {
-  const host = document.getElementById("kpis"); const series = state.data.prs.filter((s) => s.lift.family === state.family);
+  const host = document.getElementById("kpis"); const series = familySeries();
   const tiles = [];
   for (const s of series) {
     const pts = s.points.map((p) => ({ ...p, v: valueOf(p) })).filter((p) => p.v !== undefined); if (!pts.length) continue;
@@ -307,7 +328,7 @@ function renderPr() {
   const host = document.getElementById("pr-chart"), note = document.getElementById("pr-note"), legend = document.getElementById("pr-legend");
   const m = MEASURE[state.measure];
   document.getElementById("pr-title").textContent = `${m.label} over time — ${FAMILY_LABEL[state.family]}${state.family === "pull" ? " (body + added load)" : ""}`;
-  const series = state.data.prs.filter((s) => s.lift.family === state.family).map((s) => ({ ...s, pts: s.points.filter(inRange).map((p) => ({ ...p, v: valueOf(p) })).filter((p) => p.v !== undefined) })).filter((s) => s.pts.length);
+  const series = familySeries().map((s) => ({ ...s, pts: s.points.filter(inRange).map((p) => ({ ...p, v: valueOf(p) })).filter((p) => p.v !== undefined) })).filter((s) => s.pts.length);
   if (!series.length) { host.replaceChildren(emptyNote(state.measure === "e1rm" ? "No PR entries for this family." : "No entries with a bodyweight to normalise against.")); legend.replaceChildren(); note.textContent = ""; return; }
   const all = series.flatMap((s) => s.pts);
   const t0 = Math.min(...all.map((p) => Date.parse(p.date))), t1 = Math.max(...all.map((p) => Date.parse(p.date)));
@@ -344,7 +365,7 @@ function renderPr() {
     }
   }
   for (const s of series) {
-    const c = color(s.lift.slug); const d = s.pts.map((p, i) => `${i ? "L" : "M"}${x(Date.parse(p.date)).toFixed(1)},${y(p.v).toFixed(1)}`).join("");
+    const c = s.color; const d = s.pts.map((p, i) => `${i ? "L" : "M"}${x(Date.parse(p.date)).toFixed(1)},${y(p.v).toFixed(1)}`).join("");
     svg.appendChild(svgEl("path", { class: "series", style: `stroke:${c}`, d }));
     for (const p of s.pts) {
       const cx = x(Date.parse(p.date)), cy = y(p.v);
@@ -364,7 +385,7 @@ function renderPr() {
   host.replaceChildren(svg);
   const key = (cls, text, bg) => { const i = document.createElement("span"); const sw = document.createElement("i"); if (cls) sw.className = cls; if (bg) sw.style.background = bg; const t = document.createElement("span"); t.textContent = text; i.append(sw, t); return i; };
   const causes = new Set(setbacks.map(setbackCause));
-  legend.replaceChildren(...(series.length > 1 ? series.map((s) => key("", s.lift.label, color(s.lift.slug))) : []),
+  legend.replaceChildren(...(series.length > 1 ? series.map((s) => key("", s.lift.label, s.color)) : []),
     ...(setbacks.length ? [key("sb-band", "training affected by a setback"), ...["bjj", "lifting", "none"].filter((c) => causes.has(c)).map((c) => key(`sb-${c}`, LEGEND_TEXT[c]))] : []));
   const hollow = all.filter((p) => p.lowConfidence).length, sub = all.filter((p) => p.submax).length;
   note.textContent = `${all.length} entries${hollow ? ` · ${hollow} hollow = 11+ reps, extrapolated` : ""}${sub ? ` · ${sub} ◆ = stopped short of failure, read as reps + RIR` : ""} · ${state.estimator === "personal" ? "your rep curve where fitted, Wendler elsewhere" : "Wendler for every point"}`;
@@ -374,7 +395,7 @@ function renderPr() {
 }
 function renderPrTable() {
   const tbl = document.getElementById("setback-table"); tbl.hidden = false; if (state.chartSpan) renderSetbackTable(...state.chartSpan); else tbl.replaceChildren();
-  const series = state.data.prs.filter((s) => s.lift.family === state.family); const rows = series.flatMap((s) => s.points.filter(inRange).map((p) => ({ s, p }))).sort((a, b) => b.p.date.localeCompare(a.p.date));
+  const series = familySeries(); const rows = series.flatMap((s) => s.points.filter(inRange).map((p) => ({ s, p }))).sort((a, b) => b.p.date.localeCompare(a.p.date));
   document.getElementById("pr-table").replaceChildren(buildTable(["Date", "Lift", "Set", { text: "e1RM (yours)", num: true }, { text: "e1RM (Wendler)", num: true }, { text: "BW", num: true }, { text: "× BW", num: true }, { text: "DOTS", num: true }, "Program"],
     rows.map(({ s, p }) => [fmtDate(p.date, { day: "numeric", month: "short", year: "numeric" }), s.lift.label, setText(p), { text: e1Of(p, "personal").toFixed(1), num: true }, { text: e1Of(p, "wendler").toFixed(1), num: true }, { text: p.bodyweightKg ? `${p.bodyweightKg}` : "—", num: true }, { text: p.relative ? p.relative.toFixed(2) : "—", num: true }, { text: p.dots ? p.dots.toFixed(1) : "—", num: true }, p.program ?? ""])));
 }
@@ -383,7 +404,9 @@ function renderPrTable() {
 function renderRepMax() {
   const host = document.getElementById("repmax"), note = document.getElementById("repmax-note");
   /* From the logs: the heaviest load done for at least N reps. Each cell names its set, date and cell. */
-  const fromLogs = (state.data.repMaxFromLogs ?? []).filter((b) => b.lift.family === state.family && b.cells.length);
+  const byNotch = state.lift === "all" ? [] : (state.data.repMaxByVariant ?? []).filter((b) => b.lift.slug === state.lift && b.cells.length)
+    .map((b) => ({ ...b, lift: { ...b.lift, label: notchLabel(b.lift.label, b.variant) } }));
+  const fromLogs = byNotch.length ? byNotch : (state.data.repMaxFromLogs ?? []).filter((b) => b.lift.family === state.family && (state.lift === "all" || b.lift.slug === state.lift) && b.cells.length);
   const parts = [];
   if (fromLogs.length) {
     const counts = [...new Set(fromLogs.flatMap((b) => b.cells.map((c) => c.reps)))].sort((a, b) => a - b);
@@ -436,7 +459,7 @@ function renderBlock() {
 function renderAll() {
   const prs = state.data.prs; const first = prs.flatMap((s) => s.points).map((p) => p.date).sort();
   document.getElementById("span-label").textContent = first.length ? `${fmtDate(first[0])} – ${fmtDate(first[first.length - 1])} · ${state.data.weightsJoined} entries matched to a weigh-in` : "";
-  renderKpis(); renderPr(); renderRepMax(); renderBlock();
+  renderLiftSelect(); renderKpis(); renderPr(); renderRepMax(); renderBlock();
 }
 async function load() {
   const app = document.getElementById("app"), err = document.getElementById("error"); app.classList.add("stale"); err.hidden = true;
@@ -466,6 +489,7 @@ function init() {
   wireGroup("range-group", null, "range", (v) => { state.range = v; renderPr(); });
   wireGroup("setback-group", null, "setbacks", (v) => { state.setbacks = v; renderPr(); });
   document.getElementById("block-select").addEventListener("change", (e) => { state.block = e.target.value; renderBlock(); });
+  document.getElementById("lift-select").addEventListener("change", (e) => { state.lift = e.target.value; renderKpis(); renderPr(); renderRepMax(); });
   document.getElementById("toggle-pr-table").addEventListener("click", (e) => { const p = document.getElementById("pr-table"); p.hidden = !p.hidden; document.getElementById("setback-table").hidden = p.hidden; e.target.textContent = p.hidden ? "Show data table" : "Hide data table"; if (!p.hidden) renderPrTable(); });
   document.getElementById("gate-go").addEventListener("click", () => { const v = document.getElementById("gate-key").value.trim(); if (v) start(v); });
   document.getElementById("gate-key").addEventListener("keydown", (e) => { if (e.key === "Enter") document.getElementById("gate-go").click(); });

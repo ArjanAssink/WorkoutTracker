@@ -1,7 +1,7 @@
 import { app, type HttpRequest, type HttpResponseInit, type InvocationContext } from "@azure/functions";
 import { config } from "../config/index.js";
 import {
-  analyseBlockLift, dots, estimate1Rm, fitPersonalCurve, relativeStrength, repMaxesFromSets, topSet, wendler,
+  analyseBlockLift, dots, estimate1Rm, fitPersonalCurve, relativeStrength, repMaxesByVariant, repMaxesFromSets, topSet, wendler,
   type BlockLiftSeries, type Lift, type PerformedSet, type PersonalCurve,
 } from "../domain/strength.js";
 import type { LoggedSet } from "../ingest/blockLog.js";
@@ -46,6 +46,8 @@ export interface PrPoint {
   dots?: number;
   /** Block-log points only. */
   source?: "block-log";
+  /** The `N.` in the exercise name — the bench notch an incline was done at. */
+  variant?: string;
   session?: string;
   rir?: number;
   /** Stopped short of failure: the estimate reads the set as `reps + rir`. */
@@ -162,7 +164,7 @@ export async function buildLiftsReport() {
       if (x.assumed || x.myo || x.uncertain || x.kg === undefined) continue;
       const kg = (x.kg === "bw" ? 0 : x.kg) + (bodyweight ? bw! : 0);
       if (x.kg === "bw" && !bodyweight) continue;
-      performed.push({ lift: liftOf(r), date: r.date, kg: round2(kg), reps: x.reps, ...(from ? { source: from } : {}) });
+      performed.push({ lift: liftOf(r), date: r.date, kg: round2(kg), reps: x.reps, ...(from ? { source: from } : {}), ...(r.variant ? { variant: r.variant } : {}) });
     }
     const loaded = logged.map((x) => ({ ...x, kg: x.kg === "bw" ? 0 : x.kg })).map((x) => ({ ...x, kg: x.kg === undefined ? undefined : bodyweight ? x.kg + bw! : x.kg }));
     const top = topSet(loaded, r.rir, curves.get(r.lift));
@@ -172,6 +174,7 @@ export async function buildLiftsReport() {
     const e1rmWendler = bodyweight ? round1(wendler(top.set.kg!, top.reps) - bw!) : round1(wendler(top.set.kg!, top.reps));
     const point: PrPoint = {
       date: r.date, reps: top.set.reps, kg: round2(added), program: r.program, session: r.session, source: "block-log",
+      ...(r.variant ? { variant: r.variant } : {}),
       ...(bw ? { bodyweightKg: round1(bw), bodyweightSource: "weight-table" } : {}),
       ...(r.rir !== undefined ? { rir: r.rir } : {}),
       ...(r.rir ? { submax: true } : {}),
@@ -186,7 +189,8 @@ export async function buildLiftsReport() {
       point.allometric = Math.round(rel.allometric * 100) / 100;
       point.dots = round1(dots(total, bw));
     }
-    const key = `${r.date}|${r.lift}`;
+    // One point per session, lift and notch: two notches in one session are two settings.
+    const key = `${r.date}|${r.lift}|${r.variant ?? ""}`;
     const existing = bySession.get(key);
     if (!existing || point.e1rm > existing.point.e1rm) bySession.set(key, { record: r, point });
   }
@@ -223,6 +227,8 @@ export async function buildLiftsReport() {
     repMax,
     blocks: blockSummaries,
     repMaxFromLogs: repMaxesFromSets(performed).sort((a, b) => a.lift.family.localeCompare(b.lift.family) || a.lift.label.localeCompare(b.lift.label)),
+    // The same, per notch, for lifts logged at more than one: `variant` is "" where none was written.
+    repMaxByVariant: repMaxesByVariant(performed),
     setbacks,
     weightsJoined: prSeries.reduce((n, s) => n + s.points.filter((p) => p.bodyweightSource === "weight-table").length, 0),
   };

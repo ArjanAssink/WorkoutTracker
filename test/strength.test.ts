@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
-  analyseBlockLift, cleanLiftName, dots, estimate1Rm, fitPersonalCurve, personal, relativeStrength, repMaxesFromSets, repsToFailure, resolveLift, topSet, wendler,
+  analyseBlockLift, cleanLiftName, dots, estimate1Rm, fitPersonalCurve, personal, relativeStrength, repMaxesByVariant, repMaxesFromSets, repsToFailure, resolveLift, topSet, wendler,
 } from "../src/domain/strength.js";
 import { readWorkbook } from "../src/ingest/xlsx.js";
 
@@ -171,5 +171,18 @@ describe("repMaxesFromSets — the heaviest load done for at least N reps", () =
   });
   it("ignores empty sets", () => {
     expect(repMaxesFromSets([set("2030-01-01", 0, 5), set("2030-01-01", 50, 0)])).toEqual([]);
+  });
+});
+
+describe("repMaxesByVariant — an incline per bench notch", () => {
+  const incline = { slug: "incline-db-press", family: "bench" as const, label: "Incline DB press" };
+  const squat = { slug: "squat", family: "squat" as const, label: "Back squat" };
+  const set = (lift: typeof incline | typeof squat, kg: number, reps: number, variant?: string) => ({ lift, date: "2030-01-01", kg, reps, ...(variant ? { variant } : {}) });
+  it("gives each notch its own board, and the unwritten ones theirs", () => {
+    const boards = repMaxesByVariant([set(incline, 40, 8, "1"), set(incline, 30, 8, "3"), set(incline, 35, 8), set(squat, 100, 5)], [8]);
+    expect(boards.map((b) => [b.variant, b.cells[0]?.kg])).toEqual([["1", 40], ["3", 30], ["", 35]]);
+  });
+  it("leaves a lift logged at one notch, or none, out", () => {
+    expect(repMaxesByVariant([set(incline, 40, 8, "2"), set(squat, 100, 5)], [5])).toEqual([]);
   });
 });

@@ -267,6 +267,8 @@ export interface PerformedSet {
   reps: number;
   /** Where it was written: the workbook and cells, when known. */
   source?: string;
+  /** The bench notch (`N.` in the name), when one was written. */
+  variant?: string;
 }
 
 export interface RepMaxCell {
@@ -304,4 +306,24 @@ export function repMaxesFromSets(sets: PerformedSet[], counts: readonly number[]
       return best ? [{ reps: n, kg: best.kg, date: best.date, setReps: best.reps, ...(best.source ? { source: best.source } : {}) }] : [];
     }),
   }));
+}
+
+/**
+ * Rep maxes per notch, for the lifts logged at more than one notch — an incline at notch 1
+ * and at notch 3 are different lifts for the weight they allow. Sets with no notch written
+ * form their own group, `variant: ""`.
+ */
+export function repMaxesByVariant(sets: PerformedSet[], counts: readonly number[] = REP_MAX_COUNTS): Array<{ lift: Lift; variant: string; cells: RepMaxCell[] }> {
+  const notches = new Map<string, Set<string>>();
+  for (const s of sets) (notches.get(s.lift.slug) ?? notches.set(s.lift.slug, new Set()).get(s.lift.slug)!).add(s.variant ?? "");
+  const split = new Set([...notches].filter(([, v]) => [...v].some((x) => x !== "") && v.size > 1).map(([slug]) => slug));
+  const groups = new Map<string, { lift: Lift; variant: string; sets: PerformedSet[] }>();
+  for (const s of sets) {
+    if (!split.has(s.lift.slug)) continue;
+    const key = `${s.lift.slug}|${s.variant ?? ""}`;
+    (groups.get(key) ?? groups.set(key, { lift: s.lift, variant: s.variant ?? "", sets: [] }).get(key)!).sets.push(s);
+  }
+  return [...groups.values()]
+    .map((g) => ({ lift: g.lift, variant: g.variant, cells: repMaxesFromSets(g.sets, counts)[0]?.cells ?? [] }))
+    .sort((a, b) => a.lift.slug.localeCompare(b.lift.slug) || (a.variant === "" ? 1 : b.variant === "" ? -1 : Number(a.variant) - Number(b.variant)));
 }

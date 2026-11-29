@@ -139,8 +139,8 @@ against every other, and relabelling a slug changes identity.
    lift slugs that no longer resolve (duplicates of current rows) were deleted the same day;
    a copy is beside the snapshot. After changing `LIFT_RULES`, re-run the imports and delete
    the rows whose keys the parse no longer produces — the old slug's rows stay otherwise. Set rows now carry
-   `variant` (the `N.` bench notch, `exerciseVariant`); the Strength page does not group by
-   it yet. The rest of the personal archive (RP, AtS 1.0, 5/3/1, Greyskull, RPT, free-text
+   `variant` (the `N.` bench notch, `exerciseVariant`); the Strength page's lift picker splits
+   a lift by it (README "Exercise names and variants"). The rest of the personal archive (RP, AtS 1.0, 5/3/1, Greyskull, RPT, free-text
    logs, 2011–2025) is sorted in its gitignored folder's INVENTORY.md and still needs parsers.
    Every lift record carries `sourceFile` + `sourceCells` (README "Where every number came
    from"); every live row has them. The setbacks timeline (injuries, illness and
