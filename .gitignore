@@ -46,3 +46,6 @@ ios/DerivedData/
 ios/build/
 xcuserdata/
 ios/WorkoutSync/WorkoutSync.entitlements
+
+# Personal training archive (spreadsheets, photos, coach documents) — never commit
+/Workout logs/
