@@ -48,7 +48,11 @@ any CLI that writes (`block`, `lifts`, `add`, `rescore`, `import`) needs it in t
 export WORKOUTS_STORAGE="$(az functionapp config appsettings list -g "$AZURE_RESOURCE_GROUP" -n "$AZURE_FUNCTION_APP" \
   --query "[?name=='AzureWebJobsStorage'].value | [0]" -o tsv)"
 ```
- The assistant's scratchpad is
+
+**Claude cloud sessions** have no `.env`: `WORKOUTS_URL` is set as a variable on the cloud
+environment, and the proxy injects `x-api-key` for that host, so `curl "$WORKOUTS_URL/api/…"`
+works with any dummy key. There is no `az` login there — Azure-side checks go through the
+API or the Actions run. The assistant's scratchpad is
 **ephemeral** — never assume a key file from a previous session exists.
 
 ## Routines
