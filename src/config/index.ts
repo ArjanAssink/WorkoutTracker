@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import type { AthleteProfile } from "../domain/effort.js";
 import { DEFAULT_PROFILE } from "../domain/effort.js";
 import { parsePrivacyZone, type PrivacyZone } from "../domain/routes.js";
@@ -13,6 +14,13 @@ export interface AppConfig extends TableTarget {
    * leaking it must not grant write access. Unset disables the feed entirely.
    */
   calendarToken: string | undefined;
+  /**
+   * Read-only token for the MCP connector, carried in its URL (`/api/mcp/<token>`) because
+   * claude.ai's custom connectors cannot send a header. `MCP_TOKEN` if set; otherwise
+   * derived from {@link ingestApiKey}, so it needs no setup and rotates with the key.
+   * Separate from the key on purpose: the URL is stored by a third party.
+   */
+  mcpToken: string;
   profile: AthleteProfile;
   /** The current goals. */
   goals: GoalSpec;
@@ -133,6 +141,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     ...loadTableTarget(env),
     ingestApiKey: required("INGEST_API_KEY", env),
     calendarToken: env["CALENDAR_TOKEN"] || undefined,
+    mcpToken: env["MCP_TOKEN"]?.trim() || deriveMcpToken(required("INGEST_API_KEY", env)),
     profile: loadAthleteProfile(env),
     goals: loadGoals(env),
     goalSchedule: loadGoalSchedule(env),
@@ -147,6 +156,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
         : undefined,
     publicUrl: env["PUBLIC_URL"] || undefined,
   };
+}
+
+/**
+ * A token that proves knowledge of the ingest key without revealing it: HMAC-SHA256 of a
+ * fixed label, base64url. Holding it grants the read-only MCP tools and nothing else.
+ */
+export function deriveMcpToken(ingestApiKey: string): string {
+  return createHmac("sha256", ingestApiKey).update("workout-tracker/mcp/v1").digest("base64url");
 }
 
 /** Memoised so each function invocation does not re-read and re-validate the environment. */

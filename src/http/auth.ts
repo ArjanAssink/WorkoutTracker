@@ -7,7 +7,16 @@ import type { HttpRequest } from "@azure/functions";
  * compared in constant time and never logged.
  */
 export function isAuthorised(request: HttpRequest, expectedKey: string): boolean {
-  const presented = request.headers.get("x-api-key") ?? bearerToken(request);
+  return secretMatches(presentedKey(request), expectedKey);
+}
+
+/** The secret a request carries in `x-api-key` or `Authorization: Bearer`, if any. */
+export function presentedKey(request: HttpRequest): string | undefined {
+  return request.headers.get("x-api-key") ?? bearerToken(request);
+}
+
+/** Constant-time comparison of a presented secret against the expected one. */
+export function secretMatches(presented: string | undefined, expectedKey: string): boolean {
   if (!presented) return false;
   const a = Buffer.from(presented, "utf8");
   const b = Buffer.from(expectedKey, "utf8");

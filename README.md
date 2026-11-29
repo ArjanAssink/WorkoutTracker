@@ -52,6 +52,8 @@ All but `/api/health` require the shared secret in an `x-api-key` header
 | `GET`  | `/api/recovery/patterns` | The whole history analysed: training against sleep, resting HR, HRV, weight, daylight; readings generated from the numbers. |
 | `GET`  | `/api/lifts`     | Everything the Strength page reads, as JSON. |
 | `GET`  | `/api/calendar.ics` | iCalendar feed to subscribe to. Token in the query string. |
+| `POST` | `/api/mcp/<token>`, `/api/mcp` | MCP server for Claude: read-only tools over the GETs above. Token in the path, or a bearer header. See "Asking Claude". |
+| `GET`  | `/api/mcp-url` | The connector URL with its token, for the holder of the ingest key. |
 | `GET`  | `/api/health`   | Unauthenticated liveness probe. |
 
 ### `POST /api/workouts`
@@ -739,6 +741,68 @@ az functionapp config appsettings set -g "$AZURE_RESOURCE_GROUP" -n "$AZURE_FUNC
 Leave `CALENDAR_TOKEN` unset and the endpoint returns 404 — the feed is off by default.
 
 [ics]: https://datatracker.ietf.org/doc/html/rfc5545
+
+## Asking Claude (MCP)
+
+`/api/mcp` is a [Model Context Protocol][mcp] server, so Claude can answer questions
+about the data directly — "how did my BJJ volume this autumn compare with last year?",
+"what does my sleep look like the night after a hard session?". It speaks Streamable HTTP,
+stateless, with plain JSON responses (no SSE, no sessions), which suits Flex Consumption:
+any instance can answer any request.
+
+Eleven tools, every one read-only and each a thin wrapper that runs an existing GET
+handler in-process, so the numbers match the dashboard's:
+
+| Tool | Endpoint it runs |
+| ---- | ---------------- |
+| `get_training_summary` | `/api/summary` |
+| `list_workouts` | `/api/workouts` — keeps the *newest* `limit` rows (default 200) |
+| `get_weekly_goals` | `/api/weekly` |
+| `get_body_weight` | `/api/bodyweight` |
+| `get_lifts` | `/api/lifts`, narrowed by `lift` / `since` (the full response is ~130 KB) |
+| `get_recovery` | `/api/recovery/data` (default 30 days) |
+| `get_readiness` | `/api/recovery/readiness` |
+| `get_patterns` | `/api/recovery/patterns` |
+| `get_workout_heart_rate` | `/api/workouts/heartrate` |
+| `get_workout_tags` | `/api/workouts/tags` |
+| `list_notifications` | `/api/notifications` (reading does not mark anything read) |
+
+To add a tool, add a GET handler to `HANDLERS` in `src/functions/mcp.ts` and its
+definition to `src/mcp/tools.ts`. Never wire a write path: the token is read-only by design.
+
+### Connecting
+
+The connector URL carries its own token, because claude.ai's custom connectors cannot
+send a header. Fetch it with the ingest key:
+
+```bash
+curl -s -H "x-api-key: $INGEST_API_KEY" "$WORKOUTS_URL/api/mcp-url"
+# { "url": "https://…/api/mcp/<token>", "headerUrl": "https://…/api/mcp" }
+```
+
+- **claude.ai / Claude Desktop / mobile:** Settings → Connectors → *Add custom connector*,
+  paste `url`, leave the OAuth fields empty. Connectors added on claude.ai follow the
+  account to the desktop and mobile apps.
+- **Claude Code:** `claude mcp add --transport http workouts "<url>"`, or with the header
+  form: `claude mcp add --transport http workouts "$WORKOUTS_URL/api/mcp" --header "Authorization: Bearer <token>"`.
+
+The header form also accepts the ingest key itself, for local tooling that already has it.
+
+### The token
+
+`MCP_TOKEN` if that app setting is set; otherwise HMAC-SHA256 of the ingest key
+(`deriveMcpToken`), so it works with no setup and rotates when the key does. It is
+separate from the key for the calendar's reason: the URL is stored by a third party
+(Anthropic's connector settings), so it must grant reads only. It does expose the whole
+history — sleep and heart rate included — to anyone holding it. To revoke it without
+rotating the ingest key, set `MCP_TOKEN` to something new:
+
+```bash
+az functionapp config appsettings set -g "$AZURE_RESOURCE_GROUP" -n "$AZURE_FUNCTION_APP" \
+  --settings MCP_TOKEN="$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')"
+```
+
+[mcp]: https://modelcontextprotocol.io
 
 ## How effort is scored
 

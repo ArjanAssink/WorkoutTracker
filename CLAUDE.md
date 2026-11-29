@@ -31,7 +31,7 @@ Nothing secret is in the repo, ever. All of it is in the Function App's settings
 `INGEST_API_KEY` (every data endpoint, header `x-api-key`), `CALENDAR_TOKEN` (iCal, query
 string, read-only), `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID`, `WEEKLY_GOALS`,
 `GOOD_WEEK_SESSIONS`, `ATHLETE_RESTING_HR`, `ATHLETE_MAX_HR` (fallback only),
-`STRAVA_CLIENT_ID` / `STRAVA_CLIENT_SECRET` / `PUBLIC_URL` (OAuth tokens themselves are
+`MCP_TOKEN` (optional; derived from the key when unset), `STRAVA_CLIENT_ID` / `STRAVA_CLIENT_SECRET` / `PUBLIC_URL` (OAuth tokens themselves are
 in the `settings` table, key `strava.tokens`, because Strava rotates them). Read
 one back with:
 
@@ -171,6 +171,13 @@ against every other, and relabelling a slug changes identity.
    records under `data.records` through the export's own converters, `nativeRecords.ts`)
    await the phone; 13 (record a workout in the app from a Bluetooth strap — the OH1 for BJJ, replacing Polar Flow — saved to Health via `HKWorkoutBuilder`) was written 2026-11-27 and awaits the phone. 14 (native launch screen continued by a SwiftUI cover until the web view's first load; the web splash removed from every page) was written 2026-11-28 and awaits the phone. `ios/` is XcodeGen; run `xcodegen` after every pull. Native code is never compiled
    here (no Swift toolchain) — the user's Xcode build is the first compile.
+
+7. **MCP server is live in code** (2026-11-29): `src/mcp/protocol.ts` (stateless JSON-RPC,
+   Streamable HTTP without SSE), `src/mcp/tools.ts` (eleven read-only tools), wired in
+   `src/functions/mcp.ts`, which runs the existing GET handlers in-process. Auth: token in
+   the path (`api/mcp/<token>`, for claude.ai connectors) or a bearer header; the token is
+   `MCP_TOKEN` else HMAC of the ingest key. `GET /api/mcp-url` hands out the URL. README
+   "Asking Claude (MCP)". Open: OAuth would let the URL carry no secret.
 
 ## Working agreements
 
