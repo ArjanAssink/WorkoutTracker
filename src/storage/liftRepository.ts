@@ -12,7 +12,17 @@ import type { Lift, LiftFamily } from "../domain/strength.js";
  * Each kind is a few hundred rows at most, so a kind is one partition scan.
  */
 
-export interface PrRecord {
+/**
+ * Where a record came from, so any number can be traced back to the cell it was typed in.
+ * `sourceCells` lists Excel references with their role: `'4x wk6-20'!A12 exercise · '4x wk6-20'!G12 result`.
+ */
+export interface Provenance {
+  /** The workbook's file name, without its folder. */
+  sourceFile?: string;
+  sourceCells?: string;
+}
+
+export interface PrRecord extends Provenance {
   kind: "pr";
   date: string;
   lift: string;
@@ -27,7 +37,7 @@ export interface PrRecord {
   recordedAt: string;
 }
 
-export interface RepMaxRecord {
+export interface RepMaxRecord extends Provenance {
   kind: "repmax";
   lift: string;
   family: LiftFamily;
@@ -38,7 +48,7 @@ export interface RepMaxRecord {
   recordedAt: string;
 }
 
-export interface TrainingMaxRecord {
+export interface TrainingMaxRecord extends Provenance {
   kind: "tm";
   program: string;
   programStart: string;
@@ -52,7 +62,7 @@ export interface TrainingMaxRecord {
 }
 
 /** One exercise row of the weekly log: all its sets, as written, plus what the row said about intent. */
-export interface SetRecord {
+export interface SetRecord extends Provenance {
   kind: "set";
   date: string;
   program: string;

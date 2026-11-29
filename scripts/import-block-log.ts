@@ -17,10 +17,21 @@ import process from "node:process";
 import { loadTableTarget } from "../src/config/index.js";
 import { parseBlockLog, type ExerciseEntry } from "../src/ingest/blockLog.js";
 import { exerciseVariant } from "../src/domain/strength.js";
-import { readWorkbook } from "../src/ingest/xlsx.js";
-import { LiftRepository, type SetRecord } from "../src/storage/liftRepository.js";
+import { readWorkbook, sheetRef } from "../src/ingest/xlsx.js";
+import { LiftRepository, type Provenance, type SetRecord } from "../src/storage/liftRepository.js";
 
-export function toSetRecords(entries: ExerciseEntry[], program: string, now: string, source = "block-log"): SetRecord[] {
+/** `sourceFile` + `sourceCells` for a record read from `cells` ("G12 result") of one sheet. */
+export function provenance(file: string | undefined, sheet: string | undefined, cells: string[] | undefined): Provenance {
+  return {
+    ...(file ? { sourceFile: basename(file) } : {}),
+    ...(sheet !== undefined && cells?.length ? { sourceCells: cells.map((c) => sheetRef(sheet, c)).join(" · ") } : {}),
+  };
+}
+
+export function toSetRecords(
+  entries: Array<ExerciseEntry & { sheet?: string }>, program: string, now: string, source = "block-log",
+  origin: { file?: string; sheet?: string } = {},
+): SetRecord[] {
   return entries.map((e) => {
     const variant = exerciseVariant(e.exercise);
     return {
@@ -31,6 +42,7 @@ export function toSetRecords(entries: ExerciseEntry[], program: string, now: str
     ...(e.rir !== undefined ? { rir: e.rir } : {}),
     sets: JSON.stringify(e.sets),
     ...(e.notes ? { notes: e.notes } : {}),
+    ...provenance(origin.file, e.sheet ?? origin.sheet, e.cells),
     source, recordedAt: now,
   } satisfies SetRecord;
   });
@@ -47,11 +59,12 @@ async function main(): Promise<void> {
   const program = values.program ?? basename(file, extname(file)).replace(/[_-]+/g, " ").trim();
   const now = new Date().toISOString();
   const sheets = readWorkbook(readFileSync(file));
-  const rows = values.sheet ? sheets.get(values.sheet) : sheets.values().next().value;
+  const sheetName = values.sheet ?? sheets.keys().next().value;
+  const rows = sheetName !== undefined ? sheets.get(sheetName) : undefined;
   if (!rows) { console.error(`Sheet not found; the workbook has: ${[...sheets.keys()].join(", ")}`); process.exit(1); }
 
   const entries = parseBlockLog(rows);
-  const records = toSetRecords(entries, program, now);
+  const records = toSetRecords(entries, program, now, "block-log", { file, ...(sheetName !== undefined ? { sheet: sheetName } : {}) });
   const dates = [...new Set(entries.map((e) => e.date))].sort();
   console.log(`Program           : ${program}`);
   console.log(`Sessions          : ${dates.length} dates, ${dates[0]} → ${dates[dates.length - 1]}`);

@@ -1,6 +1,6 @@
 import { resolveLift } from "../domain/strength.js";
 import { parseRir, parseSetTokens, type ExerciseEntry, type LoggedSet } from "./blockLog.js";
-import type { Cell } from "./xlsx.js";
+import { cellRef, type Cell } from "./xlsx.js";
 
 /**
  * The Average to Savage 2.0 / SBS program workbooks (2020–2024).
@@ -150,19 +150,21 @@ export function parseSbsSheet(rows: Cell[][], sheet: string): SbsReport {
   const blocks = findBlocks(rows[headerAt]!, rows[headerAt - 1] ?? []);
   if (blocks.length === 0) return report;
 
-  const blockDate = (r: Cell[], b: Block): string | undefined => {
-    for (let j = b.from; j < b.to; j++) { const d = cellDate(r[j]); if (d) return d; }
+  const blockDateAt = (r: Cell[], b: Block): { date: string; col: number } | undefined => {
+    for (let j = b.from; j < b.to; j++) { const d = cellDate(r[j]); if (d) return { date: d, col: j }; }
     return undefined;
   };
+  const blockDate = (r: Cell[], b: Block): string | undefined => blockDateAt(r, b)?.date;
   // Whatever else was typed beside a session's date is about the session ("bro day", "15 days").
   const blockNote = (r: Cell[], b: Block): string => r.slice(b.from, b.to).map(text).filter((t) => t && !cellDate(t)).join(" · ");
 
   let day = "";
   let dates: Array<string | undefined> = [];
+  let dateCells: Array<string | undefined> = [];
   let dayNotes: string[] = [];
   // Sessions written by hand below the program grid: a dated row inside a week's block, then
   // exercises named in the column left of that week's Weight (the previous week's Notes).
-  let extras: Array<{ date: string; n: number; note: string } | undefined> = [];
+  let extras: Array<{ date: string; n: number; note: string; cell: string } | undefined> = [];
   const undatedKeys = new Set<string>();
   for (let i = headerAt + 1; i < rows.length; i++) {
     const r = rows[i] ?? [];
@@ -170,6 +172,7 @@ export function parseSbsSheet(rows: Cell[][], sheet: string): SbsReport {
     if (isDayRow(name0)) {
       day = name0;
       dates = blocks.map((b) => blockDate(r, b));
+      dateCells = blocks.map((b) => { const at = blockDateAt(r, b); return at ? cellRef(i, at.col) : undefined; });
       dayNotes = blocks.map((b) => blockNote(r, b));
       extras = blocks.map(() => undefined);
       continue;
@@ -180,8 +183,8 @@ export function parseSbsSheet(rows: Cell[][], sheet: string): SbsReport {
     const startedHere = new Set<number>();
     if (!name0) {
       blocks.forEach((b, k) => {
-        const d = blockDate(r, b);
-        if (d) { extras[k] = { date: d, n: (extras[k]?.n ?? 0) + 1, note: blockNote(r, b) }; startedHere.add(k); }
+        const at = blockDateAt(r, b);
+        if (at) { extras[k] = { date: at.date, n: (extras[k]?.n ?? 0) + 1, note: blockNote(r, b), cell: cellRef(i, at.col) }; startedHere.add(k); }
       });
     }
 
@@ -220,9 +223,16 @@ export function parseSbsSheet(rows: Cell[][], sheet: string): SbsReport {
       if (sets.length === 0) { report.unread.push({ date, exercise: name, written: typed }); return; }
       const rirLast = b.rirLast !== undefined ? num(r[b.rirLast] ?? null) : undefined;
       const rir = b.layout === "last-set-rir" ? rirLast : num(perSet) === undefined ? parseRir(perSetText) : undefined;
+      const dateCell = extra ? extra.cell : dateCells[k];
+      const cells = [
+        `${cellRef(i, extra ? b.from - 1 : 0)} exercise`, `${cellRef(i, b.weight)} weight`,
+        ...(fromNote ? [`${cellRef(i, b.notes!)} result (in the note)`] : b.result !== undefined ? [`${cellRef(i, b.result)} result`] : []),
+        ...(b.notes !== undefined && !fromNote && text(r[b.notes]) ? [`${cellRef(i, b.notes)} notes`] : []),
+        ...(dateCell ? [`${dateCell} date`] : []),
+      ];
       report.entries.push({
         date, session, exercise: name, lift: resolveLift(name),
-        rowKg: kg, target: perSetText, rir, sets, notes, week: b.week, sheet,
+        rowKg: kg, target: perSetText, rir, sets, notes, cells, week: b.week, sheet,
       });
     });
   }

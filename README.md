@@ -448,6 +448,17 @@ weight, so every set row carries it as `variant`. The lift itself is resolved wi
 so stored rows keep their identity and the variants of one lift can be grouped or split.
 `2)` in a coach's sheet is exercise order and is not a variant.
 
+### Where every number came from
+
+Every lift record — PR, rep max, training max and set row — carries `sourceFile` (the
+workbook's name) and `sourceCells`, the Excel references it was read from, each with its
+role: `'4x wk6-20'!A12 exercise · '4x wk6-20'!B12 weight · '4x wk6-20'!F12 result ·
+'4x wk6-20'!H3 date`. A set row also points at its notes, and when the sets were written in
+the note instead of the result column, the note cell is marked as the result. The xlsx
+reader keeps Excel's row numbers (it pads the rows Excel leaves out), so a reference opens
+on the cell as Excel shows it. Rows written before this have no provenance; re-running the
+importer, which upserts, adds it.
+
 ### Estimating a one-rep max
 
 The sheet uses Wendler's `w × reps × 0.0333 + w`, which is Epley to 0.1%. It is fine at low

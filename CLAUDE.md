@@ -137,6 +137,10 @@ against every other, and relabelling a slug changes identity.
    `variant` (the `N.` bench notch, `exerciseVariant`); the Strength page does not group by
    it yet. The rest of the personal archive (RP, AtS 1.0, 5/3/1, Greyskull, RPT, free-text
    logs, 2011–2025) is sorted in its gitignored folder's INVENTORY.md and still needs parsers.
+   Every lift record now carries `sourceFile` + `sourceCells` (README "Where every number came
+   from"); the rows already live (long-term workbook, Cable Rack block) get them only when
+   `npm run lifts` / `npm run block` are re-run. The setbacks timeline (injuries, illness and
+   other reasons from the log notes, with file + cell per note) is local-only in that folder.
 1. **Block-log importer is live** (`npm run block -- file.xlsx --program NAME`; see
    README "The weekly log"). Still open: the long-term sheet's "Squat" column mixes SSB and
    straight bar (145×10 is SSB); the `set` rows are only read for their top set so far —

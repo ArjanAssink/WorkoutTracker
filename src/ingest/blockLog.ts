@@ -1,5 +1,5 @@
 import { resolveLift, type Lift } from "../domain/strength.js";
-import type { Cell } from "./xlsx.js";
+import { cellRef, type Cell } from "./xlsx.js";
 
 /**
  * The weekly training log: one sheet, session grids laid side by side and stacked down.
@@ -41,6 +41,8 @@ export interface ExerciseEntry {
   rir: number | undefined;
   sets: LoggedSet[];
   notes: string;
+  /** The cells this entry was read from, each with its role: `A12 exercise`, `G12 result`, `H3 date`. */
+  cells?: string[];
 }
 
 interface Grid {
@@ -51,6 +53,8 @@ interface Grid {
   T: number | undefined;
   Z: number;
   date: string;
+  /** Where the header's date was written, e.g. `C140`. */
+  dateCell: string | undefined;
 }
 
 const text = (c: Cell | undefined): string => (c === null || c === undefined ? "" : typeof c === "number" ? String(c) : String(c)).trim();
@@ -74,10 +78,10 @@ export function findGrids(rows: Cell[][]): Grid[] {
       const cols = new Map<string, number>();
       for (let k = L; k < Math.min(r.length, L + 14); k++) { const t = text(r[k]).toLowerCase(); if (t && !cols.has(t)) cols.set(t, k); }
       const Z = cols.get("sets");
-      const dateCell = r.slice(L, L + 14).map(text).find((t) => DATE.test(t));
-      const date = dateCell ? isoDate(dateCell) : undefined;
+      const dateAt = r.slice(L, L + 14).findIndex((c) => DATE.test(text(c)));
+      const date = dateAt >= 0 ? isoDate(text(r[L + dateAt])) : undefined;
       if (Z === undefined || !date) return;
-      grids.push({ row: i, label: text(r[L]), L, W, T: cols.get("rep target"), Z, date });
+      grids.push({ row: i, label: text(r[L]), L, W, T: cols.get("rep target"), Z, date, dateCell: cellRef(i, L + dateAt) });
     });
   });
   return grids;
@@ -166,6 +170,8 @@ export function parseBlockLog(rows: Cell[][]): ExerciseEntry[] {
       entries.push({
         date: grid.date, session: grid.label, exercise: name, lift: resolveLift(name), rowKg, target,
         rir: parseRir(target, notes), sets: parseSetTokens(repsText, rowKg), notes,
+        cells: [`${cellRef(i, L)} exercise`, `${cellRef(i, grid.W)} weight`, `${cellRef(i, grid.Z + 1)} result`,
+          ...(notes ? [`${cellRef(i, grid.Z + 2)}:${cellRef(i, grid.Z + 5)} notes`] : []), ...(grid.dateCell ? [`${grid.dateCell} date`] : [])],
       });
     }
   });

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { exerciseVariant, resolveLift } from "../src/domain/strength.js";
 import { blockSets, cellDate, parseSbsSheet, parseSbsWorkbook } from "../src/ingest/sbsLog.js";
-import type { Cell } from "../src/ingest/xlsx.js";
+import { cellRef, sheetRef, type Cell } from "../src/ingest/xlsx.js";
+import { provenance } from "../scripts/import-block-log.js";
 
 describe("exerciseVariant — the bench notch in the name", () => {
   it("reads an N. prefix and keeps the lift the same", () => {
@@ -151,5 +152,38 @@ describe("sets written in the note when the result was left blank", () => {
     expect(r.entries).toHaveLength(1);
     expect(r.entries[0]!.sets.map((s) => s.reps)).toEqual([3, 3, 3, 3, 2]);
     expect(r.entries[0]!.notes).toContain("sets from note");
+  });
+});
+
+describe("provenance — every row points back at its cells", () => {
+  it("writes Excel references", () => {
+    expect(cellRef(0, 0)).toBe("A1");
+    expect(cellRef(11, 6)).toBe("G12");
+    expect(cellRef(4, 25)).toBe("Z5");
+    expect(cellRef(4, 26)).toBe("AA5");
+    expect(cellRef(0, 701)).toBe("ZZ1");
+    expect(cellRef(0, 702)).toBe("AAA1");
+    expect(sheetRef("Sheet1", "G12")).toBe("Sheet1!G12");
+    expect(sheetRef("4x wk6-20", "G12")).toBe("'4x wk6-20'!G12");
+    expect(sheetRef("Coach's", "A1")).toBe("'Coach''s'!A1");
+  });
+  it("names the exercise, weight, result and date cells of an SBS row", () => {
+    const r = parseSbsSheet(sheet, "4x");
+    const incline = r.entries.find((e) => e.exercise.startsWith("3."))!;
+    // Row 6 of the grid; week 1's block starts at column B, its date sits on the Day row (row 3).
+    expect(incline.cells).toEqual(["A6 exercise", "B6 weight", "F6 result", "H3 date"]);
+  });
+  it("points at the note when the sets were written there", () => {
+    const rows: Cell[][] = [
+      [null, "Week 1"], [null, ...H],
+      ["Day 1", null, null, null, null, null, null, "15/03/2030 - 10:00"],
+      ["Parallel SSB Squat", 90, 3, 6, 5, null, null, "3,3,3,3,2 felt light"],
+    ];
+    expect(parseSbsSheet(rows, "4x").entries[0]!.cells).toEqual(["A4 exercise", "B4 weight", "H4 result (in the note)", "H3 date"]);
+  });
+  it("prefixes the sheet and keeps only the file name", () => {
+    expect(provenance("/some/folder/Block.xlsx", "4x wk1-5", ["A6 exercise", "F6 result"]))
+      .toEqual({ sourceFile: "Block.xlsx", sourceCells: "'4x wk1-5'!A6 exercise · '4x wk1-5'!F6 result" });
+    expect(provenance(undefined, undefined, undefined)).toEqual({});
   });
 });

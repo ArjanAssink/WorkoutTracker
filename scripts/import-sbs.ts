@@ -46,7 +46,7 @@ async function main(): Promise<void> {
       for (const u of report.unread) console.log(`    unread ${u.date} ${u.exercise}: ${u.written}`);
       for (const e of report.entries.filter((x) => x.notes.includes("written:"))) console.log(`    ${e.date} ${e.exercise}: ${JSON.stringify(e.sets)}  [${e.notes}]`);
     }
-    records.push(...toSetRecords(report.entries, program, now, "sbs-log"));
+    records.push(...toSetRecords(report.entries, program, now, "sbs-log", { file }));
   }
 
   if (values["dry-run"]) { console.log(`\nDry run — ${records.length} rows, nothing written.`); return; }

@@ -13,6 +13,18 @@ import sax from "sax";
 
 export type Cell = string | number | boolean | null;
 
+/** `cellRef(11, 6)` → `G12`: zero-based row and column as Excel writes them. */
+export function cellRef(row: number, col: number): string {
+  let letters = "";
+  for (let n = col + 1; n > 0; n = Math.floor((n - 1) / 26)) letters = String.fromCharCode(65 + ((n - 1) % 26)) + letters;
+  return `${letters}${row + 1}`;
+}
+
+/** `'4x wk6-20'!G12`, quoting the sheet name the way Excel does when it needs it. */
+export function sheetRef(sheet: string, ref: string): string {
+  return /^[A-Za-z_][A-Za-z0-9_.]*$/.test(sheet) ? `${sheet}!${ref}` : `'${sheet.replace(/'/g, "''")}'!${ref}`;
+}
+
 interface ZipEntry {
   name: string;
   offset: number;
@@ -108,7 +120,13 @@ function readSheet(xml: string, shared: string[], dateStyles: boolean[]): Cell[]
   const parser = sax.parser(true);
   parser.onopentag = (t) => {
     const a = t.attributes as Record<string, string>;
-    if (t.name === "row") row = new Map();
+    if (t.name === "row") {
+      row = new Map();
+      // Excel leaves empty rows out of the XML; pad so index i is always sheet row i + 1,
+      // which keeps every cell reference (`cellRef`) pointing at the cell as Excel shows it.
+      const r = Number(a["r"]);
+      while (Number.isInteger(r) && r > 0 && rows.length < r - 1) rows.push([]);
+    }
     else if (t.name === "c") { cell = { col: columnIndex(a["r"] ?? "A1"), type: a["t"], style: Number(a["s"] ?? 0) }; text = ""; }
     else if (t.name === "v" || t.name === "t") { inValue = true; text = ""; }
   };
