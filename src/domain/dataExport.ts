@@ -26,7 +26,7 @@ export const EXPORT_VERSION = 1;
 /** Every table the app writes, by role; the workouts table's name is configurable. */
 export const EXPORT_TABLES = [
   "workouts", "bodyweight", "lifts", "recovery", "routes", "heartrate", "tags",
-  "strava", "milestones", "notifications", "settings",
+  "strava", "milestones", "notifications", "settings", "setbacks",
 ] as const;
 export type ExportTable = (typeof EXPORT_TABLES)[number];
 

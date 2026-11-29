@@ -10,6 +10,7 @@ import { RecoveryRepository } from "../storage/recoveryRepository.js";
 import { RouteRepository } from "../storage/routeRepository.js";
 import { HeartRateSeriesRepository } from "../storage/heartRateSeriesRepository.js";
 import { TagRepository } from "../storage/tagRepository.js";
+import { SetbackRepository } from "../storage/setbackRepository.js";
 import { SettingsRepository } from "../storage/settingsRepository.js";
 import { StravaRepository } from "../storage/stravaRepository.js";
 import { PhotoStore } from "../storage/photoStore.js";
@@ -66,6 +67,18 @@ export function getLiftRepository(): Promise<LiftRepository> {
     return repository;
   })();
   return liftPromise;
+}
+
+let setbackPromise: Promise<SetbackRepository> | undefined;
+
+export function getSetbackRepository(): Promise<SetbackRepository> {
+  setbackPromise ??= (async () => {
+    const { storageConnectionString, userId } = config();
+    const repository = SetbackRepository.fromConnectionString(storageConnectionString, userId);
+    await repository.ensureTable();
+    return repository;
+  })();
+  return setbackPromise;
 }
 
 export function getRepository(): Promise<WorkoutRepository> {

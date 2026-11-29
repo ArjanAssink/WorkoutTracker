@@ -26,7 +26,8 @@
     "block": "npm run build --silent && node --env-file-if-exists=.env dist/scripts/import-block-log.js",
     "sbs": "npm run build --silent && node --env-file-if-exists=.env dist/scripts/import-sbs.js",
     "strava": "npm run build --silent && node --env-file-if-exists=.env dist/scripts/import-strava.js",
-    "dedupe": "npm run build --silent && node --env-file-if-exists=.env dist/scripts/dedupe-workouts.js"
+    "dedupe": "npm run build --silent && node --env-file-if-exists=.env dist/scripts/dedupe-workouts.js",
+    "setbacks": "npm run build --silent && node --env-file-if-exists=.env dist/scripts/import-setbacks.js"
   },
   "dependencies": {
     "@azure/data-tables": "^13.3.2",

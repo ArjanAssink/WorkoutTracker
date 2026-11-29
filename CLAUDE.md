@@ -11,7 +11,7 @@ conversation: **everything below was true on 2026-10-11** — verify before rely
   names — resource group, Function App (Flex Consumption, westeurope), storage account —
   are **not in the repo**: they live in the gitignored `.env` as `WORKOUTS_URL`,
   `AZURE_RESOURCE_GROUP`, `AZURE_FUNCTION_APP`, `AZURE_STORAGE_ACCOUNT` (template:
-  `.env.example`). Tables `workouts`, `bodyweight`, `lifts`, `milestones`, `notifications`, `recovery`, `routes`, `strava`, `settings`, `heartrate`, `tags`; blob
+  `.env.example`). Tables `workouts`, `bodyweight`, `lifts`, `milestones`, `notifications`, `recovery`, `routes`, `strava`, `settings`, `heartrate`, `tags`, `setbacks`; blob
   container `photos`. The signed-in `az` user owns
   the subscription.
 - **Data loaded**: ~3,180 workouts (Feb 2018 → now, Apple Health export + Health Auto
@@ -140,7 +140,10 @@ against every other, and relabelling a slug changes identity.
    Every lift record now carries `sourceFile` + `sourceCells` (README "Where every number came
    from"); the rows already live (long-term workbook, Cable Rack block) get them only when
    `npm run lifts` / `npm run block` are re-run. The setbacks timeline (injuries, illness and
-   other reasons from the log notes, with file + cell per note) is local-only in that folder.
+   other reasons from the log notes, with file + cell per note) is derived in that folder
+   (`setbacks-tools/`) and loaded with `npm run setbacks -- setback-episodes.json --replace`;
+   the Strength page draws it as bands + a strip under the e1RM chart (README "Setbacks on
+   the chart"). `SETBACK_RELEVANT` in strength.html mirrors `RELEVANT` in `domain/setbacks.ts`.
 1. **Block-log importer is live** (`npm run block -- file.xlsx --program NAME`; see
    README "The weekly log"). Still open: the long-term sheet's "Squat" column mixes SSB and
    straight bar (145×10 is SSB); the `set` rows are only read for their top set so far —

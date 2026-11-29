@@ -459,6 +459,25 @@ reader keeps Excel's row numbers (it pads the rows Excel leaves out), so a refer
 on the cell as Excel shows it. Rows written before this have no provenance; re-running the
 importer, which upserts, adds it.
 
+### Setbacks on the chart
+
+The Strength page shades the periods when training was affected by an injury, a tweak or an
+illness, and lists them in a strip under the e1RM chart, one row per body part. A strip mark
+is solid when the notes blamed BJJ, hatched when the trouble showed up during (or was blamed
+on) a lift, and light when no cause was written. Hovering a mark shows how long it affected
+training, the first and last note, and the workbook cell each note came from. The data
+table lists every visible setback with all its notes and cells. "This lift" shows only the
+body parts that bear on the family (a knee on squats, a shoulder on presses and pulls;
+illness, neck, ribs and wrist/hand everywhere); "All" shows everything.
+
+Episodes live in the `setbacks` table (`domain/setbacks.ts`, `storage/setbackRepository.ts`)
+and arrive through `npm run setbacks -- episodes.json [--dry-run] [--replace]`. The file is
+derived from the training logs' notes by scripts kept with the personal archive, not in
+this repository. Each episode is one body part with notes less than three weeks apart.
+"Affected" runs from any time off before a "first session back" note to the first logged
+session that no longer mentions it; it is left empty when the log has a gap of more than
+three weeks after the last note.
+
 ### Estimating a one-rep max
 
 The sheet uses Wendler's `w × reps × 0.0333 + w`, which is Epley to 0.1%. It is fine at low

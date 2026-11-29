@@ -8,7 +8,7 @@ import type { LoggedSet } from "../ingest/blockLog.js";
 import { isAuthorised } from "../http/auth.js";
 import { ok, serverError, unauthorised } from "../http/responses.js";
 import { liftOf, type PrRecord } from "../storage/liftRepository.js";
-import { getBodyWeightRepository, getLiftRepository } from "./shared.js";
+import { getBodyWeightRepository, getLiftRepository, getSetbackRepository } from "./shared.js";
 
 /**
  * `GET /api/lifts` — everything the Strength page needs in one response:
@@ -20,6 +20,8 @@ import { getBodyWeightRepository, getLiftRepository } from "./shared.js";
  *            is derived from the sets as written and carries its RIR
  *   repMax   the rep-max board per lift with its fitted curve
  *   blocks   each training block's week-by-week training maxes, analysed
+ *   setbacks injury and illness episodes from the logs' notes, for the chart's overlay,
+ *            each with the workbook cells it was read from
  *
  * A few hundred rows in total; computing it all per request is cheaper than caching.
  */
@@ -65,7 +67,9 @@ export async function getLifts(request: HttpRequest, context: InvocationContext)
 /** The Strength page's whole report, read from storage — also part of the full data export. */
 export async function buildLiftsReport() {
   const lifts = await getLiftRepository();
-  const [prs, repMaxes, tms, sets] = await Promise.all([lifts.prs(), lifts.repMaxes(), lifts.trainingMaxes(), lifts.sets()]);
+  const [prs, repMaxes, tms, sets, setbacks] = await Promise.all([
+    lifts.prs(), lifts.repMaxes(), lifts.trainingMaxes(), lifts.sets(), getSetbackRepository().then((r) => r.list()),
+  ]);
 
   // --- rep-max board and the per-lift personal curves ------------------------
   const board = new Map<string, { lift: Lift; asOf: string; points: Array<{ reps: number; kg: number }> }>();
@@ -198,6 +202,7 @@ export async function buildLiftsReport() {
     prs: prSeries,
     repMax,
     blocks: blockSummaries,
+    setbacks,
     weightsJoined: prSeries.reduce((n, s) => n + s.points.filter((p) => p.bodyweightSource === "weight-table").length, 0),
   };
 }

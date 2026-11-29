@@ -28,15 +28,18 @@
   --grid: #e1e0d9; --axis: #c3c2b7; --border: rgba(11,11,11,0.10); --hover-wash: rgba(11,11,11,0.04); --series-1: #2a78d6;
   --cat-1: #2a78d6; --cat-2: #eb6834; --cat-3: #1baf7a; --cat-4: #eda100; --cat-5: #e87ba4; --cat-6: #008300; --cat-7: #4a3aa7; --cat-8: #e34948; --cat-rest: #898781;
   --status-good: #0ca30c; --status-warn: #fab219; --status-bad: #d03b3b;
+  --setback-band: rgba(11,11,11,0.055); --setback-ink: #52514e; --setback-light: #c3c2b7;
 }
 @media (prefers-color-scheme: dark) { :root:where(:not([data-theme="light"])) {
   color-scheme: dark; --page: #0d0d0d; --surface-1: #1a1a19; --text-primary: #fff; --text-secondary: #c3c2b7; --text-muted: #898781;
   --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,0.10); --hover-wash: rgba(255,255,255,0.06); --series-1: #3987e5;
-  --cat-1: #3987e5; --cat-2: #d95926; --cat-3: #199e70; --cat-4: #c98500; --cat-5: #d55181; --cat-6: #008300; --cat-7: #9085e9; --cat-8: #e66767; --cat-rest: #898781; } }
+  --cat-1: #3987e5; --cat-2: #d95926; --cat-3: #199e70; --cat-4: #c98500; --cat-5: #d55181; --cat-6: #008300; --cat-7: #9085e9; --cat-8: #e66767; --cat-rest: #898781;
+  --setback-band: rgba(255,255,255,0.065); --setback-ink: #c3c2b7; --setback-light: #4a4a46; } }
 :root[data-theme="dark"] {
   color-scheme: dark; --page: #0d0d0d; --surface-1: #1a1a19; --text-primary: #fff; --text-secondary: #c3c2b7; --text-muted: #898781;
   --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,0.10); --hover-wash: rgba(255,255,255,0.06); --series-1: #3987e5;
-  --cat-1: #3987e5; --cat-2: #d95926; --cat-3: #199e70; --cat-4: #c98500; --cat-5: #d55181; --cat-6: #008300; --cat-7: #9085e9; --cat-8: #e66767; --cat-rest: #898781; }
+  --cat-1: #3987e5; --cat-2: #d95926; --cat-3: #199e70; --cat-4: #c98500; --cat-5: #d55181; --cat-6: #008300; --cat-7: #9085e9; --cat-8: #e66767; --cat-rest: #898781;
+  --setback-band: rgba(255,255,255,0.065); --setback-ink: #c3c2b7; --setback-light: #4a4a46; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--page); color: var(--text-primary); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
 .wrap { max-width: 1100px; margin: 0 auto; padding: 32px 20px 64px; }
@@ -68,9 +71,12 @@ svg .pt { stroke: var(--surface-1); stroke-width: 2; } svg .pt.low { fill: var(-
 svg .program { stroke: var(--axis); stroke-width: 1; shape-rendering: crispEdges; } svg .program-label { fill: var(--text-muted); font-size: 10px; }
 svg .value-label { fill: var(--text-secondary); font-size: 11px; font-variant-numeric: tabular-nums; }
 svg .spark { fill: none; stroke: var(--series-1); stroke-width: 1.5; }
+svg .setback-band { fill: var(--setback-band); } svg .setback-label { fill: var(--text-muted); font-size: 10px; }
+svg .setback.bjj { fill: var(--setback-ink); } svg .setback.lifting { fill: url(#setback-hatch); stroke: var(--setback-ink); stroke-width: 1; } svg .setback.none { fill: var(--setback-light); }
+.legend i.sb-bjj { background: var(--setback-ink); } .legend i.sb-lifting { background: repeating-linear-gradient(135deg, var(--setback-ink) 0 1.5px, transparent 1.5px 4px); outline: 1px solid var(--setback-ink); outline-offset: -1px; } .legend i.sb-none { background: var(--setback-light); } .legend i.sb-band { background: var(--setback-band); outline: 1px solid var(--border); outline-offset: -1px; }
 .tip { position: fixed; z-index: 10; pointer-events: none; opacity: 0; background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12px; box-shadow: 0 4px 16px rgba(0,0,0,0.13); transition: opacity 90ms ease; max-width: 260px; }
 .tip[data-show="1"] { opacity: 1; } .tip .tip-head { color: var(--text-muted); margin-bottom: 4px; }
-.tip-row { display: flex; align-items: center; gap: 7px; white-space: nowrap; } .tip-row .v { font-weight: 600; color: var(--text-primary); font-variant-numeric: tabular-nums; } .tip-row .k { color: var(--text-secondary); }
+.tip-row { display: flex; align-items: center; gap: 7px; white-space: nowrap; } .tip-row.stack { white-space: normal; flex-direction: column; align-items: flex-start; gap: 0; margin-top: 4px; } .tip-row.stack .k { font-size: 11px; color: var(--text-muted); } .tip-row.stack .v { font-weight: 500; } .tip { max-width: 320px; } .tip-row .v { font-weight: 600; color: var(--text-primary); font-variant-numeric: tabular-nums; } .tip-row .k { color: var(--text-secondary); }
 .tip-key { width: 10px; height: 2px; border-radius: 1px; background: var(--series-1); flex: none; }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 12px; font-size: 12px; } .legend span { display: inline-flex; align-items: center; gap: 6px; color: var(--text-secondary); } .legend i { width: 10px; height: 10px; border-radius: 2px; flex: none; }
 table { width: 100%; border-collapse: collapse; font-size: 13px; } th, td { text-align: left; padding: 7px 10px 7px 0; border-bottom: 1px solid var(--border); }
@@ -127,6 +133,12 @@ body > #app-force-refresh { position:fixed; z-index:10000; right:max(16px,env(sa
           <button type="button" data-range="2">2 y</button>
           <button type="button" data-range="1">1 y</button>
         </div></div>
+      <div class="filter-set"><span class="filter-label">Setbacks</span>
+        <div class="group" id="setback-group" role="group" aria-label="Setbacks overlay">
+          <button type="button" data-setbacks="relevant">This lift</button>
+          <button type="button" data-setbacks="all">All</button>
+          <button type="button" data-setbacks="off">Off</button>
+        </div></div>
       <div class="filter-set"><span class="filter-label">Estimate</span>
         <div class="group" id="estimator-group" role="group" aria-label="Estimator">
           <button type="button" data-est="personal">Your curve</button>
@@ -142,6 +154,7 @@ body > #app-force-refresh { position:fixed; z-index:10000; right:max(16px,env(sa
       <div class="legend" id="pr-legend"></div>
       <button class="link" id="toggle-pr-table" type="button" style="margin-top:10px">Show data table</button>
       <div id="pr-table" hidden style="margin-top:12px"></div>
+      <div id="setback-table" hidden style="margin-top:16px"></div>
     </div>
 
     <div class="card">
@@ -162,7 +175,7 @@ body > #app-force-refresh { position:fixed; z-index:10000; right:max(16px,env(sa
 <script type="module">
 "use strict";
 const KEY_STORAGE = "workout-tracker.apiKey", THEME_STORAGE = "workout-tracker.theme";
-const state = { key: "", data: null, family: "squat", measure: "e1rm", estimator: "personal", range: "all", block: null };
+const state = { key: "", data: null, family: "squat", measure: "e1rm", estimator: "personal", range: "all", block: null, setbacks: "relevant" };
 /* The chart and its table obey the range; the tiles are all-time, since "best" means best ever. */
 function rangeStart() { if (state.range === "all") return ""; const d = new Date(); d.setUTCFullYear(d.getUTCFullYear() - Number(state.range)); return d.toISOString().slice(0, 10); }
 const inRange = (p) => p.date >= rangeStart();
@@ -194,8 +207,9 @@ function niceTicks(lo, hi, count = 4) {
 const tip = document.getElementById("tip");
 function showTip(e, head, rows) {
   tip.replaceChildren(); const h = document.createElement("div"); h.className = "tip-head"; h.textContent = head; tip.appendChild(h);
-  for (const [k, v, c] of rows) { const r = document.createElement("div"); r.className = "tip-row"; const key = document.createElement("span"); key.className = "tip-key"; if (c) key.style.background = c; else key.style.visibility = "hidden";
-    const vv = document.createElement("span"); vv.className = "v"; vv.textContent = v; const kk = document.createElement("span"); kk.className = "k"; kk.textContent = k; r.append(key, vv, kk); tip.appendChild(r); }
+  for (const [k, v, c, wrap] of rows) { const r = document.createElement("div"); r.className = wrap ? "tip-row stack" : "tip-row"; const key = document.createElement("span"); key.className = "tip-key"; if (c) key.style.background = c; else key.style.visibility = "hidden";
+    const vv = document.createElement("span"); vv.className = "v"; vv.textContent = v; const kk = document.createElement("span"); kk.className = "k"; kk.textContent = k;
+    if (wrap) { if (k) r.append(kk); r.append(vv); } else r.append(key, vv, kk); tip.appendChild(r); }
   tip.dataset.show = "1"; positionTip(e);
 }
 function positionTip(e) { const b = e.target.getBoundingClientRect(), t = tip.getBoundingClientRect(); let x = (e.clientX ?? b.left + b.width / 2) + 12, y = (e.clientY ?? b.top) - t.height - 10; if (x + t.width > innerWidth - 8) x = innerWidth - t.width - 8; if (y < 8) y = (e.clientY ?? b.bottom) + 16; tip.style.left = `${Math.max(8, x)}px`; tip.style.top = `${y}px`; }
@@ -239,6 +253,47 @@ function renderKpis() {
   host.replaceChildren(...tiles.map((t) => { const el = document.createElement("div"); el.className = "tile"; const l = document.createElement("div"); l.className = "label"; l.textContent = t.label; const v = document.createElement("div"); v.className = "value"; v.textContent = t.value; const s = document.createElement("div"); s.className = "sub"; s.textContent = t.sub; el.append(l, v, s); return el; }));
 }
 
+/* ---- setbacks: injury and illness episodes from the logs' notes, drawn behind the lines ---- */
+/* Which body parts bear on which family; mirrors RELEVANT in src/domain/setbacks.ts. */
+const SETBACK_RELEVANT = { shoulder: ["bench", "press", "pull", "row"], elbow: ["bench", "press", "pull", "row"], knee: ["squat", "deadlift"], "lower back": ["squat", "deadlift", "row"],
+  "upper back": ["squat", "deadlift", "row"], hip: ["squat", "deadlift"], pec: ["bench", "press"], "lat/tricep": ["bench", "press", "pull", "row"], leg: ["squat", "deadlift"] };
+const SETBACK_ORDER = ["shoulder", "neck", "elbow", "knee", "lower back", "upper back", "hip", "wrist/hand", "pec", "ribs", "lat/tricep", "leg", "surgery", "illness"];
+const SETBACK_LABEL = { "lower back": "Lower back", "upper back": "Upper back", "wrist/hand": "Wrist/hand", "lat/tricep": "Lat/tricep" };
+const setbackLabel = (t) => SETBACK_LABEL[t] ?? t[0].toUpperCase() + t.slice(1);
+const todayIso = () => new Date().toISOString().slice(0, 10);
+/* The span that affected training: from the time off before a "first session back" note to the first clear session. */
+const setbackSpan = (s) => [s.affectedFrom ?? s.start, s.clearOn ?? (s.ongoing ? todayIso() : s.end)];
+const setbackCause = (s) => (s.attributedTo.includes("BJJ") ? "bjj" : s.attributedTo.includes("lifting") ? "lifting" : "none");
+const CAUSE_TEXT = { bjj: "BJJ", lifting: "noticed during or blamed on a lift", none: "not stated" };
+const LEGEND_TEXT = { bjj: "setback the notes blame on BJJ", lifting: "setback noticed during or blamed on a lift", none: "setback with no cause noted" };
+function visibleSetbacks(fromIso, toIso) {
+  if (state.setbacks === "off") return [];
+  return (state.data.setbacks ?? []).filter((s) => {
+    const [a, b] = setbackSpan(s); if (b < fromIso || a > toIso) return false;
+    return state.setbacks === "all" || !SETBACK_RELEVANT[s.track] || SETBACK_RELEVANT[s.track].includes(state.family);
+  });
+}
+const affectedText = (s) => s.affectedDays !== undefined ? `${s.affectedDays} days, ${fmtDate(s.affectedFrom, { day: "numeric", month: "short", year: "numeric" })} → ${fmtDate(s.clearOn, { day: "numeric", month: "short", year: "numeric" })}` : s.ongoing ? "still going" : (s.recoveryNote ?? "unknown");
+function setbackTipRows(s) {
+  const src = s.sources.slice(0, 3).map((x) => [`source · ${fmtDate(x.date, { day: "numeric", month: "short", year: "numeric" })}`, `${x.file.split("/").pop()} ${x.cell}`, null, true]);
+  return [["affected training", affectedText(s), null, true], ...(s.side ? [["side", s.side, null]] : []), ...(s.detail ? [["kind", s.detail, null]] : []),
+    ["blamed on", CAUSE_TEXT[setbackCause(s)], null], ["notes", `${s.sources.length}${s.skipped ? ` · ${s.skipped} skipped` : ""}${s.stopped ? ` · ${s.stopped} stopped` : ""}${s.reduced ? ` · ${s.reduced} lighter` : ""}`, null],
+    ...(s.reportedDays ? [["the note says", `~${s.reportedDays} days`, null]] : []),
+    ["first note", `“${s.sources[0].note}”`, null, true], ...(s.sources.length > 1 ? [["last note", `“${s.sources[s.sources.length - 1].note}”`, null, true]] : []), ...src,
+    ...(s.sources.length > 3 ? [["more sources", `${s.sources.length - 3} — see the table`, null]] : [])];
+}
+function renderSetbackTable(fromIso, toIso) {
+  const host = document.getElementById("setback-table"); const list = visibleSetbacks(fromIso, toIso);
+  if (!list.length) { host.replaceChildren(); return; }
+  const h = document.createElement("div"); h.className = "note"; h.style.margin = "0 0 6px"; h.textContent = `Setbacks shown on the chart (${list.length}) — every note's workbook and cell is listed`;
+  host.replaceChildren(h, buildTable(["Affected", "What", "Side", "Blamed on", { text: "Days", num: true }, "Notes", "Sources"], [...list].reverse().map((s) => {
+    const notes = document.createElement("span"); notes.textContent = s.sources.map((x) => `${x.date}: ${x.note}`).join(" · ");
+    const srcs = document.createElement("span"); srcs.textContent = s.sources.map((x) => `${x.file} ${x.cell}`).join(" · ");
+    return [`${fmtDate(setbackSpan(s)[0], { day: "numeric", month: "short", year: "numeric" })} – ${s.clearOn ? fmtDate(s.clearOn, { day: "numeric", month: "short", year: "numeric" }) : s.ongoing ? "now" : "?"}`,
+      setbackLabel(s.track) + (s.detail ? ` (${s.detail})` : ""), s.side ?? "", CAUSE_TEXT[setbackCause(s)], { text: s.affectedDays !== undefined ? `${s.affectedDays}` : "—", num: true }, { el: notes }, { el: srcs }];
+  })));
+}
+
 /* ---- PR chart: one line per lift in the family, points hollow when high-rep, diamonds when stopped short of failure ---- */
 const diamond = (cx, cy, r) => `M${cx},${cy - r}L${cx + r},${cy}L${cx},${cy + r}L${cx - r},${cy}Z`;
 function renderPr() {
@@ -248,10 +303,15 @@ function renderPr() {
   const series = state.data.prs.filter((s) => s.lift.family === state.family).map((s) => ({ ...s, pts: s.points.filter(inRange).map((p) => ({ ...p, v: valueOf(p) })).filter((p) => p.v !== undefined) })).filter((s) => s.pts.length);
   if (!series.length) { host.replaceChildren(emptyNote(state.measure === "e1rm" ? "No PR entries for this family." : "No entries with a bodyweight to normalise against.")); legend.replaceChildren(); note.textContent = ""; return; }
   const all = series.flatMap((s) => s.pts);
-  const width = Math.max(320, host.clientWidth || 640), padL = 50, padR = 14, padT = 26, xAxis = 26, plotH = 240, height = plotH + padT + xAxis;
-  const svg = svgEl("svg", { viewBox: `0 0 ${width} ${height}`, height, role: "presentation" });
   const t0 = Math.min(...all.map((p) => Date.parse(p.date))), t1 = Math.max(...all.map((p) => Date.parse(p.date)));
-  const pad = Math.max(1, (t1 - t0) * 0.02); const x = (t) => padL + ((t - (t0 - pad)) / ((t1 + pad) - (t0 - pad))) * (width - padL - padR);
+  const pad = Math.max(1, (t1 - t0) * 0.02), iso = (t) => new Date(t).toISOString().slice(0, 10);
+  const setbacks = visibleSetbacks(iso(t0 - pad), iso(t1 + pad));
+  const tracks = SETBACK_ORDER.filter((t) => setbacks.some((s) => s.track === t));
+  const width = Math.max(320, host.clientWidth || 640), padL = 74, padR = 14, padT = 26, xAxis = 26, plotH = 240, rowH = 13, stripGap = tracks.length ? 8 : 0;
+  const height = plotH + padT + xAxis + stripGap + tracks.length * rowH;
+  const svg = svgEl("svg", { viewBox: `0 0 ${width} ${height}`, height, role: "presentation" });
+  const x = (t) => padL + ((t - (t0 - pad)) / ((t1 + pad) - (t0 - pad))) * (width - padL - padR);
+  const xc = (t) => Math.min(width - padR, Math.max(padL, x(t)));
   // Padded below the data but never below zero: nobody has lifted a negative kilogram.
   const vmin = Math.min(...all.map((p) => p.v)), vmax = Math.max(...all.map((p) => p.v)); const ticks = niceTicks(Math.max(0, vmin - (vmax - vmin) * 0.1), vmax + (vmax - vmin) * 0.1);
   const lo = ticks[0], hi = ticks[ticks.length - 1]; const y = (v) => padT + plotH - ((v - lo) / (hi - lo)) * plotH;
@@ -262,6 +322,20 @@ function renderPr() {
   // Program changes, from whichever series carries them: a hairline and a label, thinned to fit.
   const programs = []; let lastP; for (const p of all.sort((a, b) => a.date.localeCompare(b.date))) { if (p.program && p.program !== lastP) { programs.push(p); lastP = p.program; } }
   let lastLabelX = -Infinity; for (const p of programs) { const px = x(Date.parse(p.date)); svg.appendChild(svgEl("line", { class: "program", x1: px, x2: px, y1: padT - 4, y2: padT + plotH })); if (px - lastLabelX > 70) { svg.appendChild(svgText(px + 3, padT - 8, p.program.slice(0, 18), { class: "program-label" })); lastLabelX = px; } }
+  if (setbacks.length) {
+    const defs = svgEl("defs"), hatch = svgEl("pattern", { id: "setback-hatch", width: 4, height: 4, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" });
+    hatch.appendChild(svgEl("rect", { width: 1.5, height: 4, style: "fill:var(--setback-ink)" })); defs.appendChild(hatch); svg.appendChild(defs);
+    const stripTop = padT + plotH + xAxis + stripGap;
+    for (const s of setbacks) { const [a, b] = setbackSpan(s); const xa = xc(Date.parse(a)), xb = Math.max(xa + 2, xc(Date.parse(b) + 864e5)); svg.appendChild(svgEl("rect", { class: "setback-band", x: xa, y: padT, width: xb - xa, height: plotH })); }
+    tracks.forEach((t, k) => svg.appendChild(svgText(padL - 8, stripTop + k * rowH + 9, setbackLabel(t), { class: "setback-label", "text-anchor": "end" })));
+    for (const s of setbacks) {
+      const [a, b] = setbackSpan(s), k = tracks.indexOf(s.track), yy = stripTop + k * rowH + 2;
+      const xa = xc(Date.parse(a)), w = Math.max(5, xc(Date.parse(b) + 864e5) - xa);
+      const hit = svgEl("rect", { class: "hit", x: xa - 3, y: yy - 2, width: w + 6, height: rowH }); svg.appendChild(hit);
+      svg.appendChild(svgEl("rect", { class: `setback mark ${setbackCause(s)}`, x: xa, y: yy, width: w, height: 8, rx: 2 }));
+      attachTip(hit, `${setbackLabel(s.track)}${s.side ? ` (${s.side})` : ""} · ${fmtDate(s.start, { day: "numeric", month: "short", year: "numeric" })}`, setbackTipRows(s));
+    }
+  }
   for (const s of series) {
     const c = color(s.lift.slug); const d = s.pts.map((p, i) => `${i ? "L" : "M"}${x(Date.parse(p.date)).toFixed(1)},${y(p.v).toFixed(1)}`).join("");
     svg.appendChild(svgEl("path", { class: "series", style: `stroke:${c}`, d }));
@@ -281,12 +355,18 @@ function renderPr() {
     const last = s.pts[s.pts.length - 1]; svg.appendChild(svgText(x(Date.parse(last.date)) + 8, y(last.v) + 4, m.fmt(last.v), { class: "value-label" }));
   }
   host.replaceChildren(svg);
-  legend.replaceChildren(...(series.length > 1 ? series.map((s) => { const i = document.createElement("span"); const sw = document.createElement("i"); sw.style.background = color(s.lift.slug); const t = document.createElement("span"); t.textContent = s.lift.label; i.append(sw, t); return i; }) : []));
+  const key = (cls, text, bg) => { const i = document.createElement("span"); const sw = document.createElement("i"); if (cls) sw.className = cls; if (bg) sw.style.background = bg; const t = document.createElement("span"); t.textContent = text; i.append(sw, t); return i; };
+  const causes = new Set(setbacks.map(setbackCause));
+  legend.replaceChildren(...(series.length > 1 ? series.map((s) => key("", s.lift.label, color(s.lift.slug))) : []),
+    ...(setbacks.length ? [key("sb-band", "training affected by a setback"), ...["bjj", "lifting", "none"].filter((c) => causes.has(c)).map((c) => key(`sb-${c}`, LEGEND_TEXT[c]))] : []));
   const hollow = all.filter((p) => p.lowConfidence).length, sub = all.filter((p) => p.submax).length;
   note.textContent = `${all.length} entries${hollow ? ` · ${hollow} hollow = 11+ reps, extrapolated` : ""}${sub ? ` · ${sub} ◆ = stopped short of failure, read as reps + RIR` : ""} · ${state.estimator === "personal" ? "your rep curve where fitted, Wendler elsewhere" : "Wendler for every point"}`;
+  if (setbacks.length) note.textContent += ` · ${setbacks.length} setback${setbacks.length > 1 ? "s" : ""} ${state.setbacks === "all" ? "of any kind" : "that bear on this lift"}`;
+  state.chartSpan = [iso(t0 - pad), iso(t1 + pad)];
   if (!document.getElementById("pr-table").hidden) renderPrTable();
 }
 function renderPrTable() {
+  const tbl = document.getElementById("setback-table"); tbl.hidden = false; if (state.chartSpan) renderSetbackTable(...state.chartSpan); else tbl.replaceChildren();
   const series = state.data.prs.filter((s) => s.lift.family === state.family); const rows = series.flatMap((s) => s.points.filter(inRange).map((p) => ({ s, p }))).sort((a, b) => b.p.date.localeCompare(a.p.date));
   document.getElementById("pr-table").replaceChildren(buildTable(["Date", "Lift", "Set", { text: "e1RM (yours)", num: true }, { text: "e1RM (Wendler)", num: true }, { text: "BW", num: true }, { text: "× BW", num: true }, { text: "DOTS", num: true }, "Program"],
     rows.map(({ s, p }) => [fmtDate(p.date, { day: "numeric", month: "short", year: "numeric" }), s.lift.label, setText(p), { text: p.e1rm.toFixed(1), num: true }, { text: p.e1rmWendler.toFixed(1), num: true }, { text: p.bodyweightKg ? `${p.bodyweightKg}` : "—", num: true }, { text: p.relative ? p.relative.toFixed(2) : "—", num: true }, { text: p.dots ? p.dots.toFixed(1) : "—", num: true }, p.program ?? ""])));
@@ -360,8 +440,9 @@ function init() {
   wireGroup("measure-group", null, "measure", (v) => { state.measure = v; renderKpis(); renderPr(); });
   wireGroup("estimator-group", null, "est", (v) => { state.estimator = v; renderKpis(); renderPr(); });
   wireGroup("range-group", null, "range", (v) => { state.range = v; renderPr(); });
+  wireGroup("setback-group", null, "setbacks", (v) => { state.setbacks = v; renderPr(); });
   document.getElementById("block-select").addEventListener("change", (e) => { state.block = e.target.value; renderBlock(); });
-  document.getElementById("toggle-pr-table").addEventListener("click", (e) => { const p = document.getElementById("pr-table"); p.hidden = !p.hidden; e.target.textContent = p.hidden ? "Show data table" : "Hide data table"; if (!p.hidden) renderPrTable(); });
+  document.getElementById("toggle-pr-table").addEventListener("click", (e) => { const p = document.getElementById("pr-table"); p.hidden = !p.hidden; document.getElementById("setback-table").hidden = p.hidden; e.target.textContent = p.hidden ? "Show data table" : "Hide data table"; if (!p.hidden) renderPrTable(); });
   document.getElementById("gate-go").addEventListener("click", () => { const v = document.getElementById("gate-key").value.trim(); if (v) start(v); });
   document.getElementById("gate-key").addEventListener("keydown", (e) => { if (e.key === "Enter") document.getElementById("gate-go").click(); });
   let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { if (state.data) renderPr(); }, 120); });

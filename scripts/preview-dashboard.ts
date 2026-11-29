@@ -198,6 +198,36 @@ const NOTIFICATIONS = (() => {
   add("stale", "📵 <b>No data for 3 days</b> from:\n• the <b>workout export</b> — last seen Sat 21 Nov, 08:12, 3 days ago\nThe automation has probably stopped running.", new Date(Date.now() - 2 * 86_400_000));
   return out.sort((a, b) => a.id.localeCompare(b.id));
 })();
+/**
+ * The Strength page's report, invented: two years of squat and bench e1RMs with a dip where
+ * a synthetic setback sits, so the overlay can be reviewed. The shape is `buildLiftsReport`'s.
+ */
+const LIFTS = (() => {
+  const day = (offset: number) => new Date(Date.now() - offset * 86_400_000).toISOString().slice(0, 10);
+  const series = (slug: string, label: string, family: string, base: number, dipAt: number) => ({
+    lift: { slug, family, label },
+    points: Array.from({ length: 52 }, (_, i) => {
+      const age = (51 - i) * 14, dip = Math.abs(age - dipAt) < 30 ? 0.9 : 1;
+      const e1rm = Math.round((base + i * 0.4) * dip * 10) / 10, reps = 5, kg = Math.round(e1rm / 1.15 * 2) / 2;
+      return { date: day(age), reps, kg, e1rm, e1rmWendler: Math.round(kg * (1 + reps / 30) * 10) / 10, estimator: "wendler", lowConfidence: false, program: i < 26 ? "Preview block A" : "Preview block B" };
+    }),
+  });
+  const setback = (track: string, from: number, to: number, cause: string[], note: string, extra: Record<string, unknown> = {}) => ({
+    track, start: day(from), end: day(to), affectedFrom: day(from + 3), clearOn: day(to - 3), affectedDays: from + 3 - (to - 3), ongoing: false, attributedTo: cause,
+    skipped: 1, stopped: 1, reduced: 2, sources: [{ file: "Preview log.xlsx", cell: "Sheet1!H12", date: day(from), note }, { file: "Preview log.xlsx", cell: "Sheet1!H19", date: day(to), note: "easing back in" }], ...extra,
+  });
+  return {
+    prs: [series("squat", "Squat", "squat", 140, 300), series("bench", "Bench", "bench", 100, 180)],
+    repMax: [], blocks: [], weightsJoined: 0,
+    setbacks: [
+      setback("shoulder", 190, 160, ["BJJ"], "shoulder tweaked rolling yesterday", { side: "R" }),
+      setback("knee", 310, 290, ["lifting"], "knee felt off on the second set", { side: "L" }),
+      setback("illness", 420, 405, [], "head cold, short session", { detail: "cold" }),
+      setback("neck", 60, 45, ["lifting"], "neck tweak on the last rep"),
+    ],
+  };
+})();
+
 /** In memory, like the annotations: the three newest start unread so the badge has something to show. */
 let readThrough: string | undefined = NOTIFICATIONS[3]?.id;
 
@@ -221,6 +251,9 @@ createServer(async (request, response) => {
   }
   if (url.pathname === "/api/inbox") {
     response.writeHead(302, { location: "/api/dashboard?notifications" }); return response.end();
+  }
+  if (url.pathname === "/api/strength") {
+    return send(200, await readFile(new URL("../../public/strength.html", import.meta.url), "utf8"), "text/html; charset=utf-8");
   }
   if (url.pathname === "/api/history") {
     return send(200, await readFile(new URL("../../public/workouts.html", import.meta.url), "utf8"), "text/html; charset=utf-8");
@@ -332,6 +365,7 @@ createServer(async (request, response) => {
       return json(400, { error: error instanceof Error ? error.message : "Invalid tags" });
     }
   }
+  if (url.pathname === "/api/lifts") return json(200, LIFTS);
   if (url.pathname === "/api/workouts/tags") return json(200, { tags: Object.fromEntries(tags) });
   if (url.pathname === "/api/workouts") {
     return json(200, {
