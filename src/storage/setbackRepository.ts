@@ -1,9 +1,12 @@
 import { RestError, TableClient, odata } from "@azure/data-tables";
 import { setbackKey, type Setback } from "../domain/setbacks.js";
 
+/** Table Storage keys may not contain `/ \ # ?` — and two tracks are "wrist/hand" and "lat/tricep". */
+export const setbackRowKey = (s: Pick<Setback, "start" | "track">): string => setbackKey(s).replace(/[/\\#?]/g, "+");
+
 /**
- * Setback episodes: one partition `<userId>|setbacks`, RowKey `<start>|<track>`. The episode's
- * sources (file, cell, date, note) are a JSON string column — Table Storage has no arrays.
+ * Setback episodes: one partition `<userId>|setbacks`, RowKey `<start>|<track>` (a `/` in the
+ * track becomes `+`). The episode's sources (file, cell, date, note) are a JSON string column — Table Storage has no arrays.
  * A hundred-odd rows; the Strength page reads the partition whole.
  */
 export class SetbackRepository {
@@ -44,12 +47,12 @@ export class SetbackRepository {
    * — episodes are re-derived as a whole, so one that merged into another must disappear.
    */
   async save(setbacks: Setback[], replace: boolean): Promise<{ written: number; deleted: number }> {
-    const rows = new Map(setbacks.map((s) => [setbackKey(s), s]));
+    const rows = new Map(setbacks.map((s) => [setbackRowKey(s), s]));
     let deleted = 0;
     if (replace) {
-      const stale = (await this.list()).filter((s) => !rows.has(setbackKey(s)));
+      const stale = (await this.list()).filter((s) => !rows.has(setbackRowKey(s)));
       for (let i = 0; i < stale.length; i += 100) {
-        await this.client.submitTransaction(stale.slice(i, i + 100).map((s) => ["delete", { partitionKey: this.partitionKey, rowKey: setbackKey(s) }] as const));
+        await this.client.submitTransaction(stale.slice(i, i + 100).map((s) => ["delete", { partitionKey: this.partitionKey, rowKey: setbackRowKey(s) }] as const));
       }
       deleted = stale.length;
     }

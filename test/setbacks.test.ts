@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseSetback, relevantTo, setbackKey } from "../src/domain/setbacks.js";
+import { setbackRowKey } from "../src/storage/setbackRepository.js";
 
 const episode = (extra: Record<string, unknown> = {}) => ({
   track: "shoulder", start: "2030-05-23", end: "2030-06-22", affectedFrom: "2030-05-20", clearOn: "2030-06-25",
@@ -61,5 +62,12 @@ describe("relevantTo", () => {
       expect(relevantTo("illness", f)).toBe(true);
       expect(relevantTo("neck", f)).toBe(true);
     }
+  });
+});
+
+describe("setbackRowKey", () => {
+  it("keeps characters Table Storage forbids in keys out of the RowKey", () => {
+    expect(setbackRowKey({ start: "2030-01-19", track: "wrist/hand" })).toBe("2030-01-19|wrist+hand");
+    expect(setbackRowKey({ start: "2030-01-19", track: "lower back" })).toBe("2030-01-19|lower back");
   });
 });
