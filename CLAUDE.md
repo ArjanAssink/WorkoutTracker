@@ -96,7 +96,7 @@ src/storage/    workoutRepository (PK me|YYYY-MM), bodyWeightRepository (PK me|Y
                 liftRepository (PK me|pr, me|repmax, me|tm|<program>, me|set),
                 milestoneRepository (PK me|milestones, RK <week>|<key>)
 src/functions/  thin HTTP wiring; routePrefix is "" so every route carries api/ explicitly
-public/         index.html (dashboard), workouts.html (/api/history), strength.html, recovery.html,
+public/         index.html (dashboard), workouts.html (/api/history), strength.html, log.html (/api/log), recovery.html,
                 map.html; app-assets/notifications.js is the bell + panel every page loads, app-assets/nav.js the
                 page links (inline when wide, hamburger ≤860px) and the dark-mode switch — standalone, no build
 scripts/        the CLIs above, preview server, OIDC setup, dev/screenshot.cjs
@@ -338,6 +338,10 @@ malformed envelope still returns 400. Keep that asymmetry.
   sent from the app was stored with no heart rate (Oct 30 – Nov 25 2026).
 - **`relabelActivity` changes identity and must run at parse time**, before the id is
   derived. Rows written under the old slug are not removed by a re-import; delete them.
+- **The lifting log (`/api/log`) is the `set` rows regrouped into sessions** (`domain/liftSessions.ts`,
+  `GET /api/lifts/sessions`). Session id = date (`<date>~<label-slug>` only when a day has two);
+  other pages deep-link with `?session=<date>&lift=<slug>`, so keep that contract. The Strength
+  page builds those links from `source: "block-log"` points and `RepMaxCell.session`.
 - **Strength is its own page, table and importers** (`strength.ts`, `liftRepository.ts`,
   `scripts/import-lifts.ts`, `scripts/import-block-log.ts`). Four record kinds share the
   `lifts` table by partition; `set` rows hold every logged set as written (JSON in a

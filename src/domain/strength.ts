@@ -269,6 +269,8 @@ export interface PerformedSet {
   source?: string;
   /** The bench notch (`N.` in the name), when one was written. */
   variant?: string;
+  /** The logged session it belongs to (its date), so a cell can link to it; PR-log sets have none. */
+  session?: string;
 }
 
 export interface RepMaxCell {
@@ -278,6 +280,8 @@ export interface RepMaxCell {
   /** Reps the proving set actually had: a 100 kg × 5 also proves the 3RM. */
   setReps: number;
   source?: string;
+  /** The logged session that proves it, for a link to the training log. */
+  session?: string;
 }
 
 export const REP_MAX_COUNTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20] as const;
@@ -303,7 +307,7 @@ export function repMaxesFromSets(sets: PerformedSet[], counts: readonly number[]
         if (s.reps < n) continue;
         if (!best || s.kg > best.kg || (s.kg === best.kg && s.date < best.date)) best = s;
       }
-      return best ? [{ reps: n, kg: best.kg, date: best.date, setReps: best.reps, ...(best.source ? { source: best.source } : {}) }] : [];
+      return best ? [{ reps: n, kg: best.kg, date: best.date, setReps: best.reps, ...(best.source ? { source: best.source } : {}), ...(best.session ? { session: best.session } : {}) }] : [];
     }),
   }));
 }

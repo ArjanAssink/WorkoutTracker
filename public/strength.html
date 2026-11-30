@@ -87,6 +87,8 @@ td.num + td:not(.num), th.num + th:not(.num) { padding-left: 16px; }
 .verdict { display: inline-flex; align-items: center; gap: 6px; } .verdict::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--grid); }
 .verdict[data-v="progressing"]::before { background: var(--status-good); } .verdict[data-v="holding"]::before { background: var(--status-warn); } .verdict[data-v="regressing"]::before { background: var(--status-bad); }
 .link { background: none; border: 0; padding: 0; font: inherit; font-size: 12px; color: var(--series-1); cursor: pointer; text-decoration: underline; }
+.rm-link, #pr-table td a { color: inherit; text-decoration: underline; text-decoration-color: var(--axis); text-underline-offset: 2px; } .rm-link:hover, #pr-table td a:hover { color: var(--series-1); text-decoration-color: currentColor; }
+.rm-link:focus-visible, #pr-table td a:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; border-radius: 2px; }
 .rm-date { font-size: 10px; color: var(--text-muted); line-height: 1.2; white-space: nowrap; } #repmax td.num, #repmax th.num { padding-left: 12px; }
 .empty { color: var(--text-muted); padding: 28px 0; text-align: center; font-size: 13px; }
 .gate { max-width: 400px; margin: 72px auto; background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 22px; } .gate h2 { font-size: 15px; margin: 0 0 6px; } .gate p { color: var(--text-secondary); font-size: 13px; margin: 0 0 14px; }
@@ -232,6 +234,9 @@ function buildTable(headers, rows) {
 }
 const fmtDate = (iso, opts = { month: "short", year: "numeric" }) => new Date(`${iso}T12:00:00Z`).toLocaleDateString(undefined, { ...opts, timeZone: "UTC" });
 function emptyNote(t) { const d = document.createElement("div"); d.className = "empty"; d.textContent = t; return d; }
+/* A logged session in the lifting log, opened with this lift marked. Slugs split by notch carry "#n"; the log wants the lift. */
+const sessionHref = (date, slug) => `/api/log?session=${encodeURIComponent(date)}&lift=${encodeURIComponent(String(slug).split("#")[0])}`;
+const hasSession = (p) => p.source === "block-log";
 
 /* ---- the series on show: every lift in the family, or one lift split by its bench notch ---- */
 /* A notch keeps the same hue wherever it appears: notch n takes categorical slot n, "no notch written" the grey. */
@@ -370,6 +375,7 @@ function renderPr() {
     for (const p of s.pts) {
       const cx = x(Date.parse(p.date)), cy = y(p.v);
       const hit = svgEl("circle", { class: "hit", cx, cy, r: 12 }); svg.appendChild(hit);
+      if (hasSession(p)) { const go = () => { location.href = sessionHref(p.date, s.lift.slug); }; hit.style.cursor = "pointer"; hit.addEventListener("click", go); hit.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); }); }
       const style = `fill:${c}; stroke:${p.lowConfidence ? c : "var(--surface-1)"}`;
       svg.appendChild(p.submax ? svgEl("path", { class: `pt mark${p.lowConfidence ? " low" : ""}`, d: diamond(cx, cy, 6), style }) : svgEl("circle", { class: `pt mark${p.lowConfidence ? " low" : ""}`, cx, cy, r: 4.5, style }));
       attachTip(hit, `${s.lift.label} · ${fmtDate(p.date, { day: "numeric", month: "short", year: "numeric" })}`, [
@@ -378,7 +384,8 @@ function renderPr() {
         [p.estimator === "personal" ? "e1RM (your curve)" : "e1RM (Wendler)", `${e1Of(p).toFixed(1)} kg`, null],
         ...(p.bodyweightKg ? [["bodyweight" + (p.bodyweightSource === "sheet" ? " (sheet)" : ""), `${p.bodyweightKg} kg`, null]] : []),
         ...(p.session ? [["session", p.session, null]] : []), ...(p.program ? [["program", p.program, null]] : []),
-        ...(p.submax ? [["note", `not to failure — read as ${p.reps + p.rir} reps`, null]] : []), ...(p.lowConfidence ? [["note", "11+ reps: extrapolated", null]] : [])]);
+        ...(p.submax ? [["note", `not to failure — read as ${p.reps + p.rir} reps`, null]] : []), ...(p.lowConfidence ? [["note", "11+ reps: extrapolated", null]] : []),
+        ...(hasSession(p) ? [["", "click to open the session", null]] : [])]);
     }
     const last = s.pts[s.pts.length - 1]; svg.appendChild(svgText(x(Date.parse(last.date)) + 8, y(last.v) + 4, m.fmt(last.v), { class: "value-label" }));
   }
@@ -393,11 +400,16 @@ function renderPr() {
   state.chartSpan = [iso(t0 - pad), iso(t1 + pad)];
   if (!document.getElementById("pr-table").hidden) renderPrTable();
 }
+function dateCell(p, slug) {
+  const text = fmtDate(p.date, { day: "numeric", month: "short", year: "numeric" });
+  if (!hasSession(p)) return text;
+  const a = document.createElement("a"); a.href = sessionHref(p.date, slug); a.textContent = text; a.title = "Open this session in the lifting log"; return { el: a };
+}
 function renderPrTable() {
   const tbl = document.getElementById("setback-table"); tbl.hidden = false; if (state.chartSpan) renderSetbackTable(...state.chartSpan); else tbl.replaceChildren();
   const series = familySeries(); const rows = series.flatMap((s) => s.points.filter(inRange).map((p) => ({ s, p }))).sort((a, b) => b.p.date.localeCompare(a.p.date));
   document.getElementById("pr-table").replaceChildren(buildTable(["Date", "Lift", "Set", { text: "e1RM (yours)", num: true }, { text: "e1RM (Wendler)", num: true }, { text: "BW", num: true }, { text: "× BW", num: true }, { text: "DOTS", num: true }, "Program"],
-    rows.map(({ s, p }) => [fmtDate(p.date, { day: "numeric", month: "short", year: "numeric" }), s.lift.label, setText(p), { text: e1Of(p, "personal").toFixed(1), num: true }, { text: e1Of(p, "wendler").toFixed(1), num: true }, { text: p.bodyweightKg ? `${p.bodyweightKg}` : "—", num: true }, { text: p.relative ? p.relative.toFixed(2) : "—", num: true }, { text: p.dots ? p.dots.toFixed(1) : "—", num: true }, p.program ?? ""])));
+    rows.map(({ s, p }) => [dateCell(p, s.lift.slug), s.lift.label, setText(p), { text: e1Of(p, "personal").toFixed(1), num: true }, { text: e1Of(p, "wendler").toFixed(1), num: true }, { text: p.bodyweightKg ? `${p.bodyweightKg}` : "—", num: true }, { text: p.relative ? p.relative.toFixed(2) : "—", num: true }, { text: p.dots ? p.dots.toFixed(1) : "—", num: true }, p.program ?? ""])));
 }
 
 /* ---- rep-max board ---- */
@@ -410,16 +422,16 @@ function renderRepMax() {
   const parts = [];
   if (fromLogs.length) {
     const counts = [...new Set(fromLogs.flatMap((b) => b.cells.map((c) => c.reps)))].sort((a, b) => a - b);
-    const cell = (c) => {
+    const cell = (c, slug) => {
       if (!c) return { text: "", num: true };
-      const el = document.createElement("span"); el.textContent = `${c.kg}`;
+      const el = document.createElement(c.session ? "a" : "span"); el.textContent = `${c.kg}`; if (c.session) { el.href = sessionHref(c.session, slug); el.className = "rm-link"; }
       el.title = `${c.kg} kg × ${c.setReps} on ${fmtDate(c.date, { day: "numeric", month: "short", year: "numeric" })}${c.source ? ` — ${c.source}` : ""}`;
       const d = document.createElement("div"); d.className = "rm-date"; d.textContent = `${c.setReps !== c.reps ? `×${c.setReps} · ` : ""}${fmtDate(c.date, { month: "short", year: "2-digit" })}`; el.appendChild(d);
       return { el, num: true };
     };
     const h = document.createElement("div"); h.className = "note"; h.style.margin = "0 0 6px";
-    h.textContent = `From your logs — the heaviest load done for at least that many reps, with the month it was done; "×5" means a set with more reps proves it${state.family === "pull" ? "; body + added load" : ""}. Hover a value for the set and the workbook cell.`;
-    parts.push(h, buildTable(["Lift", ...counts.map((r) => ({ text: `${r}RM`, num: true }))], fromLogs.map((b) => [b.lift.label, ...counts.map((r) => cell(b.cells.find((c) => c.reps === r)))])));
+    h.textContent = `From your logs — the heaviest load done for at least that many reps, with the month it was done; "×5" means a set with more reps proves it${state.family === "pull" ? "; body + added load" : ""}. Hover a value for the set and the workbook cell; click it to open the session.`;
+    parts.push(h, buildTable(["Lift", ...counts.map((r) => ({ text: `${r}RM`, num: true }))], fromLogs.map((b) => [b.lift.label, ...counts.map((r) => cell(b.cells.find((c) => c.reps === r), b.lift.slug))])));
   }
   const board = state.data.repMax.filter((b) => b.lift.family === state.family || state.family === "all");
   if (!board.length) { host.replaceChildren(...(parts.length ? parts : [emptyNote("No rep maxes recorded for this family.")])); note.textContent = ""; return; }
@@ -470,6 +482,9 @@ async function load() {
     state.data = await r.json();
     const families = [...new Set([...state.data.prs.map((s) => s.lift.family), ...state.data.repMax.map((b) => b.lift.family), ...state.data.blocks.flatMap((b) => b.lifts.map((l) => l.lift.family))])];
     const order = ["squat", "bench", "deadlift", "press", "pull", "row", "other"]; const present = order.filter((f) => families.includes(f));
+    // `?lift=squat` from the lifting log: that lift's family, that lift.
+    const wanted = new URL(location.href).searchParams.get("lift"), hit = wanted && state.data.prs.find((s) => s.lift.slug === wanted);
+    if (hit) { state.family = hit.lift.family; state.lift = hit.lift.slug; }
     if (!present.includes(state.family)) state.family = present[0] ?? "squat";
     wireGroup("family-group", present.map((f) => [f, FAMILY_LABEL[f]]), "family", (v) => { state.family = v; renderAll(); });
     renderAll();
@@ -494,7 +509,7 @@ function init() {
   document.getElementById("gate-go").addEventListener("click", () => { const v = document.getElementById("gate-key").value.trim(); if (v) start(v); });
   document.getElementById("gate-key").addEventListener("keydown", (e) => { if (e.key === "Enter") document.getElementById("gate-go").click(); });
   let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { if (state.data) renderPr(); }, 120); });
-  const fromUrl = new URL(location.href).searchParams.get("key"); if (fromUrl) history.replaceState(null, "", location.pathname);
+  const fromUrl = new URL(location.href).searchParams.get("key"); if (fromUrl) { const u = new URL(location.href); u.searchParams.delete("key"); history.replaceState(null, "", u.pathname + u.search); }
   const key = fromUrl || readStored(KEY_STORAGE); if (key) start(key); else signOut();
 }
 function signOut(msg) { window.workoutAppReady = true; document.dispatchEvent(new Event("workout-app-ready"));  state.key = ""; writeStored(KEY_STORAGE, ""); document.getElementById("app").hidden = true; const g = document.getElementById("gate"); g.hidden = false; const e = document.getElementById("gate-err"); e.hidden = !msg; if (msg) e.textContent = msg; document.getElementById("gate-key").focus(); }

@@ -41,7 +41,9 @@ All but `/api/health` require the shared secret in an `x-api-key` header
 | `GET`  | `/api/history`   | Every workout, filterable and sortable; click a row to open its detail: tags, pace, heart rate over the session, zones, effort against that activity's previous ten. `#<id>` opens one; the dashboard's recent list links there. |
 | `GET`  | `/api/workouts/heartrate?id=&startedAt=` | Heart rate over one workout (`stepSeconds`, `bpm[]` with `null` gaps); 404 when no stream was stored. |
 | `GET`/`POST` | `/api/workouts/tags` | Every workout's tags (`{ tags: { <id>: [...] } }`), or replace one workout's: `{ id, startedAt, tags }`; an empty list clears them. |
-| `GET`  | `/api/strength`  | The Strength page: PRs over time, rep-max board, block tracker. |
+| `GET`  | `/api/strength`  | The Strength page: PRs over time, rep-max board, block tracker. `?lift=<slug>` opens on one lift. |
+| `GET`  | `/api/log`       | The lifting log: every logged session, filterable by range, program, session name and lift; open one for every exercise, set and note. `?session=<date>&lift=<slug>` opens a session with that lift marked. See "The lifting log". |
+| `GET`  | `/api/lifts/sessions` | Every logged session with its exercises and sets, newest first (`?from=&to=&program=&title=&lift=` narrow it), plus the watch's strength recordings on those days. |
 | `GET`  | `/api/recovery`  | The Recovery page: sleep, resting HR and HRV against training load. |
 | `GET`  | `/api/map`       | The Routes page: every GPS track, home as the hero and each place away as a card. |
 | `GET`  | `/api/strava/connect` | Start the Strava OAuth flow (`?key=` accepted, it opens in a browser). |
@@ -529,6 +531,35 @@ That answers "stronger pound-for-pound than in 2016?" even ten kilos heavier.
 Per lift in a block: training max by week as a sparkline, first → last, change, the slope over
 the last four trained weeks, weeks since the training max last rose, and a verdict —
 progressing / holding / regressing. Untrained weeks are skipped, not read as zero.
+
+### The lifting log
+
+`/api/log` (`public/log.html`) lists the sessions the `set` rows came from — one session is
+every row sharing a date, program and session label (`domain/liftSessions.ts`). The label is
+split into a **session name** and a week: `Week 3 · Day 2` is "Day 2", week 3; a named session
+("Full Body A") keeps its name and its week is counted from the program's first session. A
+session's id is its date (one per day so far); a second session on the same day would get
+`<date>~<label>`.
+
+- **Filters** — range (3 m / 1 y / all / custom dates), program, session name, "sessions with
+  this lift", and a text search over exercise names and notes. Each list counts what the other
+  filters leave. Picking a program shows all of it, whatever the range said. Every filter and
+  the open session live in the URL, so any view is a link.
+- **A row** shows the session's main-lift top sets, working sets, volume (external load ×
+  reps — a pull-up's body is not counted) and the length of the watch's strength recording
+  that day, if there was one.
+- **Opened**, it lists the exercises in sheet order: the name as written and what it resolved
+  to (with the notch), each set as a chip (the top set outlined, prescribed-but-unwritten sets
+  dashed, rest-pause and myo sets marked), RIR, volume, and **last time** — the same exercise
+  in the previous session of the same program and name, with ▲ / ▼ on the top set. Notes are
+  split from the importers' prefixes: `instead of:`, `goal:`, `session:` (shown once for the
+  session), `written:` (the raw result cell). A note cell Excel stored as a time fraction
+  (`1.0208…`) is shown as what was typed (`24:30`). Previous / next of the same session name,
+  copy link, and the watch recording (linking to it on the Workouts page) sit on top.
+- **Deep links** — `/api/log?session=YYYY-MM-DD&lift=<slug>` opens that session and marks the
+  lift. The Strength page links there from logged points on the chart (click), the data
+  table's dates and the from-the-logs rep-max cells; PR-log entries have no session to open.
+  A date with no session opens the nearest one with that lift, and says so.
 
 ## Recovery
 

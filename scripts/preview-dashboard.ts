@@ -31,6 +31,7 @@ import { parseWeekAnnotation, type WeekAnnotation } from "../src/domain/weekAnno
 import { composeWeeklySummary } from "../src/domain/weeklySummary.js";
 import { composeCheckIn } from "../src/domain/milestones.js";
 import { repMaxesByVariant, repMaxesFromSets, type LiftFamily } from "../src/domain/strength.js";
+import { buildSessions, filterSessions, parseSessionFilter, recordingsByDay, type SetRow } from "../src/domain/liftSessions.js";
 import { advanceReadMarker, NOTIFICATION_ID, notificationId, presentNotification, titleOf, unreadCount, NOTIFICATION_LINKS, type AppNotification, type NotificationKind } from "../src/domain/notifications.js";
 
 // Preview labels are deliberately temporary; the Function API persists real labels.
@@ -246,7 +247,9 @@ const LIFTS = (() => {
       // The real calculation over the invented sets, with a few lighter high-rep sets mixed in.
       return repMaxesFromSets(this.prs.flatMap((s) => s.points.flatMap((p: { date: string; kg: number; reps: number; loadKg?: number }, i: number) => {
         const lift = { ...s.lift, family: s.lift.family as LiftFamily }, kg = p.loadKg ?? p.kg;
-        return [{ lift, date: p.date, kg, reps: p.reps, source: `Preview log.xlsx Sheet1!F${i + 4}` }, { lift, date: p.date, kg: Math.round(kg * 0.8), reps: 10 + (i % 6), source: `Preview log.xlsx Sheet1!G${i + 4}` }];
+        // Odd rows stand for PR-log sets, which have no session to link to.
+        const session = i % 2 ? {} : { session: p.date };
+        return [{ lift, date: p.date, kg, reps: p.reps, source: `Preview log.xlsx Sheet1!F${i + 4}`, ...session }, { lift, date: p.date, kg: Math.round(kg * 0.8), reps: 10 + (i % 6), source: `Preview log.xlsx Sheet1!G${i + 4}`, ...session }];
       })));
     },
     setbacks: [
@@ -259,6 +262,44 @@ const LIFTS = (() => {
 })();
 
 /** In memory, like the annotations: the three newest start unread so the badge has something to show. */
+/**
+ * Logged lifting sessions, one on each synthetic strength workout's day: an older block in the
+ * SBS shape ("Week N · Day k") and a newer one named by session, as the block log writes them.
+ */
+const SET_ROWS: SetRow[] = (() => {
+  const random = mulberry32(42);
+  const days = [...new Set(ALL.filter((w) => w.activityType === "strength").map((w) => w.startedAt.slice(0, 10)))].sort();
+  const half = Math.floor(days.length / 2);
+  const ex = (exercise: string, lift: string, family: LiftFamily, label: string, base: number, reps: number, sets: number) => ({ exercise, lift, family, label, base, reps, sets });
+  const TEMPLATES: Record<string, ReturnType<typeof ex>[]> = {
+    "Full Body A": [ex("Belted Squat", "squat", "squat", "Squat", 120, 5, 3), ex("3. Incline DB press", "incline-db-press", "bench", "Incline DB press", 32, 8, 3), ex("Chest supported row", "chest-supported-row", "other", "Chest supported row", 40, 10, 3), ex("Cable lateral raise", "cable-lateral-raise", "other", "Cable lateral raise", 7.5, 15, 2)],
+    "Full Body B": [ex("Deadlift", "deadlift", "deadlift", "Deadlift", 160, 4, 3), ex("Bench press", "bench", "bench", "Bench", 92.5, 6, 3), ex("Weighted chin-ups", "chin-up", "pull", "Chin-up", 10, 6, 3)],
+    "Push Hinge Pull": [ex("Overhead press", "ohp", "press", "Overhead press", 55, 6, 3), ex("Belted Snatch Grip RDL", "sg-rdl", "deadlift", "Snatch-grip RDL", 120, 6, 2), ex("Overhead cable bar tricep ext", "overhead-cable-bar-tricep-ext", "other", "Overhead cable bar tricep ext", 35, 15, 2)],
+  };
+  const rows: SetRow[] = [];
+  days.forEach((date, i) => {
+    const older = i < half;
+    const program = older ? "Preview SBS block" : "Preview cable rack block";
+    const k = older ? i : i - half;
+    const title = Object.keys(TEMPLATES)[k % 3]!;
+    const session = older ? `Week ${Math.floor(k / 3) + 1} · Day ${(k % 3) + 1}` : title;
+    TEMPLATES[title]!.forEach((t, n) => {
+      const kg = Math.round((t.base * (1 + k * 0.004)) * 2) / 2;
+      const sets = Array.from({ length: t.sets }, (_, j) => ({ kg, reps: Math.max(1, t.reps - (j === t.sets - 1 && random() < 0.4 ? 1 : 0)) }));
+      if (older && n === 0) sets.push({ kg, reps: t.reps, assumed: true } as never);
+      if (t.family === "other" && random() < 0.3) sets.push({ kg, reps: 4, restPause: true } as never);
+      const notes = [n === 0 && random() < 0.25 ? "felt heavy, belt on the last set" : "", older && n === 1 ? `written: ${sets.map((x) => x.reps).join(",")}` : "", n === 0 && k % 7 === 0 ? "session: deload-ish, short on sleep" : ""].filter(Boolean).join(" | ");
+      rows.push({
+        date, program, session, exercise: t.exercise, lift: t.lift, family: t.family, label: t.label, rowKg: kg,
+        ...(t.exercise.startsWith("3.") ? { variant: "3" } : {}), ...(t.family !== "other" ? { rir: (k % 3) } : { rir: 0 }),
+        sets: JSON.stringify(sets), ...(notes ? { notes } : {}), source: older ? "sbs-log" : "block-log",
+        sourceFile: `${program}.xlsx`, sourceCells: `Sheet1!A${10 + i * 6 + n} exercise · Sheet1!F${10 + i * 6 + n} result`,
+      });
+    });
+  });
+  return rows;
+})();
+
 let readThrough: string | undefined = NOTIFICATIONS[3]?.id;
 
 createServer(async (request, response) => {
@@ -281,6 +322,9 @@ createServer(async (request, response) => {
   }
   if (url.pathname === "/api/inbox") {
     response.writeHead(302, { location: "/api/dashboard?notifications" }); return response.end();
+  }
+  if (url.pathname === "/api/log") {
+    return send(200, await readFile(new URL("../../public/log.html", import.meta.url), "utf8"), "text/html; charset=utf-8");
   }
   if (url.pathname === "/api/strength") {
     return send(200, await readFile(new URL("../../public/strength.html", import.meta.url), "utf8"), "text/html; charset=utf-8");
@@ -396,6 +440,13 @@ createServer(async (request, response) => {
     }
   }
   if (url.pathname === "/api/lifts") return json(200, LIFTS);
+  if (url.pathname === "/api/lifts/sessions") {
+    // The real grouping and filters over the invented rows, as the Function serves them.
+    const sessions = filterSessions(buildSessions(SET_ROWS), parseSessionFilter(url.searchParams));
+    const dates = new Set(sessions.map((s) => s.date));
+    const byDay = recordingsByDay(ALL.map((w) => ({ id: w.id, startedAt: w.startedAt, activityType: w.activityType, durationSeconds: w.durationSeconds, ...(w.averageHeartRate ? { averageHeartRate: w.averageHeartRate } : {}), effort: Math.round(w.effort) })), "Europe/Amsterdam");
+    return json(200, { sessions, recordings: Object.fromEntries([...byDay].filter(([d]) => dates.has(d))), timeZone: "Europe/Amsterdam" });
+  }
   if (url.pathname === "/api/workouts/tags") return json(200, { tags: Object.fromEntries(tags) });
   if (url.pathname === "/api/workouts") {
     return json(200, {

@@ -164,7 +164,7 @@ export async function buildLiftsReport() {
       if (x.assumed || x.myo || x.uncertain || x.kg === undefined) continue;
       const kg = (x.kg === "bw" ? 0 : x.kg) + (bodyweight ? bw! : 0);
       if (x.kg === "bw" && !bodyweight) continue;
-      performed.push({ lift: liftOf(r), date: r.date, kg: round2(kg), reps: x.reps, ...(from ? { source: from } : {}), ...(r.variant ? { variant: r.variant } : {}) });
+      performed.push({ lift: liftOf(r), date: r.date, kg: round2(kg), reps: x.reps, session: r.date, ...(from ? { source: from } : {}), ...(r.variant ? { variant: r.variant } : {}) });
     }
     const loaded = logged.map((x) => ({ ...x, kg: x.kg === "bw" ? 0 : x.kg })).map((x) => ({ ...x, kg: x.kg === undefined ? undefined : bodyweight ? x.kg + bw! : x.kg }));
     const top = topSet(loaded, r.rir, curves.get(r.lift));
