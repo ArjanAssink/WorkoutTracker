@@ -151,7 +151,12 @@ against every other, and relabelling a slug changes identity.
 1. **Block-log importer is live** (`npm run block -- file.xlsx --program NAME`; see
    README "The weekly log"). Still open: the long-term sheet's "Squat" column mixes SSB and
    straight bar (145×10 is SSB); the `set` rows are only read for their top set so far —
-   volume, per-session tonnage and the accessory lifts are stored but not shown.
+   volume, per-session tonnage and the accessory lifts are stored but not shown (the lifting
+   log `/api/log` now shows all of it per session). Supersets come from the boxes drawn around
+   result cells (`readBorders`, `boxGroups`; live since 2026-11-30, snapshot beside the others).
+   Open: three grids in the block log share a date with another grid (2025-11-02 twice filled,
+   2026-01-24 a filled one and an empty one, 2026-02-01) — same key, last row wins, so the
+   2026-01-24 session is stored with empty sets. The dates in the sheet are the user's to fix.
 2. **Recovery page is live** (`/api/recovery`, data at `/api/recovery/data`; domain
    `recovery.ts`, table `recovery`, rows merge on write). Fed by the export import and the
    HAE batch. Open: the HAE `sleep_analysis` field names are from the app's documentation,
