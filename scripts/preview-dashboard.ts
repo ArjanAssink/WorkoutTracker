@@ -291,7 +291,9 @@ const SET_ROWS: SetRow[] = (() => {
       const notes = [n === 0 && random() < 0.25 ? "felt heavy, belt on the last set" : "", older && n === 1 ? `written: ${sets.map((x) => x.reps).join(",")}` : "", n === 0 && k % 7 === 0 ? "session: deload-ish, short on sleep" : ""].filter(Boolean).join(" | ");
       rows.push({
         date, program, session, exercise: t.exercise, lift: t.lift, family: t.family, label: t.label, rowKg: kg,
-        ...(t.exercise.startsWith("3.") ? { variant: "3" } : {}), ...(t.family !== "other" ? { rir: (k % 3) } : { rir: 0 }),
+        ...(t.exercise.startsWith("3.") ? { variant: "3" } : {}),
+        // The newer block supersets its second and third exercises, as the log's boxes do.
+        ...(!older && (n === 1 || n === 2) ? { superset: "A" } : {}), ...(t.family !== "other" ? { rir: (k % 3) } : { rir: 0 }),
         sets: JSON.stringify(sets), ...(notes ? { notes } : {}), source: older ? "sbs-log" : "block-log",
         sourceFile: `${program}.xlsx`, sourceCells: `Sheet1!A${10 + i * 6 + n} exercise · Sheet1!F${10 + i * 6 + n} result`,
       });

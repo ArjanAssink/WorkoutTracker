@@ -1,5 +1,5 @@
 import { resolveLift, type Lift } from "../domain/strength.js";
-import { cellRef, type Cell } from "./xlsx.js";
+import { cellRef, type Cell, type CellBorder } from "./xlsx.js";
 
 /**
  * The weekly training log: one sheet, session grids laid side by side and stacked down.
@@ -43,6 +43,11 @@ export interface ExerciseEntry {
   notes: string;
   /** The cells this entry was read from, each with its role: `A12 exercise`, `G12 result`, `H3 date`. */
   cells?: string[];
+  /**
+   * The superset this exercise was done in, "A", "B", … in session order: the log marks one
+   * by a box drawn around the result cells of the exercises done together.
+   */
+  superset?: string;
 }
 
 interface Grid {
@@ -144,13 +149,40 @@ export function parseSetTokens(raw: string, rowKg: number | undefined): LoggedSe
   return out;
 }
 
-/** Every exercise row in the sheet, attributed to its session. */
-export function parseBlockLog(rows: Cell[][]): ExerciseEntry[] {
+/**
+ * Superset groups from the boxes around a grid's result cells. A run of rows whose result
+ * cell has a left and a right line is one box until a horizontal line splits it — the
+ * bottom of one cell or the top of the next, since Excel draws either as the same line.
+ * Returns a group number per sheet row; a box of one row is an exercise on its own.
+ */
+export function boxGroups(rowsFrom: number, rowsTo: number, column: number, borders: ReadonlyMap<string, CellBorder>): Map<number, number> {
+  const out = new Map<number, number>();
+  let group = 0, previous: CellBorder | undefined;
+  for (let i = rowsFrom; i < rowsTo; i++) {
+    const b = borders.get(cellRef(i, column));
+    const boxed = !!b && b.left && b.right;
+    if (!boxed) { previous = undefined; continue; }
+    if (!previous || previous.bottom || b.top) group++;
+    out.set(i, group);
+    previous = b;
+  }
+  return out;
+}
+
+/** Every exercise row in the sheet, attributed to its session. `borders` (the sheet's, from `readBorders`) adds supersets. */
+export function parseBlockLog(rows: Cell[][], borders?: ReadonlyMap<string, CellBorder>): ExerciseEntry[] {
   const grids = findGrids(rows);
   const byColumn = new Map<number, Grid[]>();
   for (const g of grids) (byColumn.get(g.L) ?? byColumn.set(g.L, []).get(g.L)!).push(g);
   const headerRows = new Set(grids.map((g) => g.row));
   const entries: ExerciseEntry[] = [];
+  // Grids sit side by side: a row's notes end where the next grid's exercise column starts,
+  // or the next grid's exercise name would be read as this one's note.
+  const columns = [...byColumn.keys()].sort((a, b) => a - b);
+  const notesEnd = (g: Grid) => Math.min(g.Z + 6, columns.find((c) => c > g.L) ?? Infinity);
+  const perGrid = new Map<Grid, ExerciseEntry[]>();
+  const groupOf = new Map<Grid, Map<number, number>>();
+  const boxOf = new Map<ExerciseEntry, number>();
 
   rows.forEach((r, i) => {
     if (headerRows.has(i)) return;
@@ -165,15 +197,36 @@ export function parseBlockLog(rows: Cell[][]): ExerciseEntry[] {
       const rowKg = /^\d+(\.\d+)?$/.test(kgText) ? Number(kgText) : undefined;
       const target = grid.T !== undefined ? text(r[grid.T]) : "";
       const repsText = text(r[grid.Z + 1]);
-      const notes = r.slice(grid.Z + 2, grid.Z + 6).map(text).filter(Boolean).join(" ");
+      const end = notesEnd(grid);
+      const notes = r.slice(grid.Z + 2, end).map(text).filter(Boolean).join(" ");
       if (!repsText && !kgText) continue; // a note line in the name column, not an exercise
-      entries.push({
+      if (borders && !groupOf.has(grid)) {
+        const next = list.find((g) => g.row > grid.row)?.row ?? rows.length;
+        groupOf.set(grid, boxGroups(grid.row + 1, next, grid.Z + 1, borders));
+      }
+      const entry: ExerciseEntry = {
         date: grid.date, session: grid.label, exercise: name, lift: resolveLift(name), rowKg, target,
         rir: parseRir(target, notes), sets: parseSetTokens(repsText, rowKg), notes,
         cells: [`${cellRef(i, L)} exercise`, `${cellRef(i, grid.W)} weight`, `${cellRef(i, grid.Z + 1)} result`,
-          ...(notes ? [`${cellRef(i, grid.Z + 2)}:${cellRef(i, grid.Z + 5)} notes`] : []), ...(grid.dateCell ? [`${grid.dateCell} date`] : [])],
-      });
+          ...(notes ? [`${cellRef(i, grid.Z + 2)}:${cellRef(i, end - 1)} notes`] : []), ...(grid.dateCell ? [`${grid.dateCell} date`] : [])],
+      };
+      const group = groupOf.get(grid)?.get(i);
+      if (group !== undefined) boxOf.set(entry, group);
+      entries.push(entry);
+      (perGrid.get(grid) ?? perGrid.set(grid, []).get(grid)!).push(entry);
     }
   });
+  // A box holding two or more exercises is a superset; letter them in session order.
+  for (const list of perGrid.values()) {
+    const sizes = new Map<number, number>();
+    for (const e of list) { const g = boxOf.get(e); if (g !== undefined) sizes.set(g, (sizes.get(g) ?? 0) + 1); }
+    const letters = new Map<number, string>();
+    for (const e of list) {
+      const g = boxOf.get(e);
+      if (g === undefined || (sizes.get(g) ?? 0) < 2) continue;
+      if (!letters.has(g)) letters.set(g, String.fromCharCode(65 + letters.size));
+      e.superset = letters.get(g)!;
+    }
+  }
   return entries.sort((a, b) => a.date.localeCompare(b.date));
 }

@@ -156,27 +156,82 @@ function readSheet(xml: string, shared: string[], dateStyles: boolean[]): Cell[]
   return rows;
 }
 
-export function readWorkbook(buffer: Buffer): Map<string, Cell[][]> {
-  const parts = readZip(buffer);
-  const text = (name: string) => parts.get(name)?.toString("utf8");
-  const shared = readSharedStrings(text("xl/sharedStrings.xml"));
-  const dateStyles = readDateStyles(text("xl/styles.xml"));
-
+/** Each sheet's name and the part it is stored in, in workbook order. */
+function sheetParts(text: (name: string) => string | undefined): Array<{ name: string; path: string }> {
   const rels = new Map<string, string>();
   const relParser = sax.parser(true);
   relParser.onopentag = (t) => { const a = t.attributes as Record<string, string>; if (t.name === "Relationship") rels.set(a["Id"]!, a["Target"]!); };
   relParser.write(text("xl/_rels/workbook.xml.rels") ?? "").close();
 
-  const sheets = new Map<string, Cell[][]>();
+  const out: Array<{ name: string; path: string }> = [];
   const wbParser = sax.parser(true);
   wbParser.onopentag = (t) => {
     if (t.name !== "sheet") return;
     const a = t.attributes as Record<string, string>;
     const target = rels.get(a["r:id"]!) ?? "";
-    const path = target.startsWith("/") ? target.slice(1) : target.startsWith("xl/") ? target : `xl/${target}`;
-    const xml = text(path);
-    if (xml) sheets.set(a["name"]!, readSheet(xml, shared, dateStyles));
+    out.push({ name: a["name"]!, path: target.startsWith("/") ? target.slice(1) : target.startsWith("xl/") ? target : `xl/${target}` });
   };
   wbParser.write(text("xl/workbook.xml") ?? "").close();
+  return out;
+}
+
+export function readWorkbook(buffer: Buffer): Map<string, Cell[][]> {
+  const parts = readZip(buffer);
+  const text = (name: string) => parts.get(name)?.toString("utf8");
+  const shared = readSharedStrings(text("xl/sharedStrings.xml"));
+  const dateStyles = readDateStyles(text("xl/styles.xml"));
+  const sheets = new Map<string, Cell[][]>();
+  for (const { name, path } of sheetParts(text)) {
+    const xml = text(path);
+    if (xml) sheets.set(name, readSheet(xml, shared, dateStyles));
+  }
   return sheets;
+}
+
+/** Which sides of a cell carry a border line. */
+export interface CellBorder { left: boolean; right: boolean; top: boolean; bottom: boolean }
+
+/**
+ * The bordered cells of every sheet, by reference (`S641`). Formatting is data in a
+ * hand-kept log: a box drawn around a few result cells is how a superset was marked.
+ * Cells with no border line are left out.
+ */
+export function readBorders(buffer: Buffer): Map<string, Map<string, CellBorder>> {
+  const parts = readZip(buffer);
+  const text = (name: string) => parts.get(name)?.toString("utf8");
+  // styles.xml: the <borders> list, then <cellXfs>, whose index is a cell's `s` and which names a borderId.
+  const borders: CellBorder[] = [];
+  const xfBorder: number[] = [];
+  let current: CellBorder | undefined, side: keyof CellBorder | undefined, inCellXfs = false;
+  const styleParser = sax.parser(true);
+  styleParser.onopentag = (t) => {
+    const a = t.attributes as Record<string, string>;
+    if (t.name === "border") current = { left: false, right: false, top: false, bottom: false };
+    else if (current && (t.name === "left" || t.name === "right" || t.name === "top" || t.name === "bottom")) {
+      side = t.name; if (a["style"] && a["style"] !== "none") current[side] = true;
+    }
+    else if (t.name === "cellXfs") inCellXfs = true;
+    else if (t.name === "xf" && inCellXfs) xfBorder.push(Number(a["borderId"] ?? 0));
+  };
+  styleParser.onclosetag = (name) => {
+    if (name === "border" && current) { borders.push(current); current = undefined; }
+    if (name === "cellXfs") inCellXfs = false;
+    if (name === side) side = undefined;
+  };
+  styleParser.write(text("xl/styles.xml") ?? "").close();
+
+  const out = new Map<string, Map<string, CellBorder>>();
+  for (const { name, path } of sheetParts(text)) {
+    const cells = new Map<string, CellBorder>();
+    const parser = sax.parser(true);
+    parser.onopentag = (t) => {
+      if (t.name !== "c") return;
+      const a = t.attributes as Record<string, string>;
+      const b = borders[xfBorder[Number(a["s"] ?? 0)] ?? 0];
+      if (b && (b.left || b.right || b.top || b.bottom) && a["r"]) cells.set(a["r"], b);
+    };
+    parser.write(text(path) ?? "").close();
+    out.set(name, cells);
+  }
+  return out;
 }

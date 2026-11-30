@@ -32,6 +32,7 @@ export interface SetRow {
   label: string;
   rowKg?: number;
   rir?: number;
+  superset?: string;
   /** JSON-encoded `SessionSet[]`. */
   sets: string;
   notes?: string;
@@ -47,6 +48,8 @@ export interface SessionExercise {
   variant?: string;
   rir?: number;
   rowKg?: number;
+  /** "A", "B", …: the exercises sharing a letter were done as a superset. */
+  superset?: string;
   sets: SessionSet[];
   /**
    * The set that implies the highest one-rep max — five reps beat a slightly heavier warm-up single.
@@ -188,6 +191,7 @@ function buildExercise(row: SetRow): { exercise: SessionExercise; sessionNotes: 
       ...(row.variant ? { variant: row.variant } : {}),
       ...(row.rir !== undefined ? { rir: row.rir } : {}),
       ...(row.rowKg !== undefined ? { rowKg: row.rowKg } : {}),
+      ...(row.superset ? { superset: row.superset } : {}),
       sets,
       ...(top ? { top } : {}),
       volumeKg: Math.round(volume * 10) / 10,

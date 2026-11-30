@@ -404,6 +404,15 @@ implying the highest 1RM, with reps in reserve counted as reps not done, so 102.
 taken to failure, so they track the trend without competing for the "best" tile, which only
 sets taken to failure can win.
 
+**Supersets** come from the formatting: the log marks exercises done back to back with a box
+drawn around their result cells. The importer reads cell borders (`readBorders` in
+`xlsx.ts`); in a grid's result column a run of cells with left and right lines is one box
+until a horizontal line splits it, and a box of two or more exercises is stored as superset
+"A", "B", … of that session (`superset` on the row). A box around one exercise is not a
+superset. A row's notes are the cells after its result, up to where the next grid's exercise
+column starts — without that limit the neighbouring exercise's name was read as a note.
+Re-run the import after changing either rule; it upserts the same rows.
+
 Pull-ups and chin-ups are a family of their own. The log's number is the added load (0 is
 bodyweight). The estimate is made on the whole load moved — the weigh-in nearest the session
 (within ten days) plus that load — and the page shows that total, with the split beside it:
@@ -549,12 +558,15 @@ session's id is its date (one per day so far); a second session on the same day 
   reps — a pull-up's body is not counted) and the length of the watch's strength recording
   that day, if there was one.
 - **Opened**, it lists the exercises in sheet order: the name as written and what it resolved
-  to (with the notch), each set as a chip (the top set outlined, prescribed-but-unwritten sets
+  to (with the notch), each set as a chip (the top set — the one implying the highest one-rep max, read as reps +
+  RIR, with its e1RM beside it; the Strength page's own estimate where it charts the lift —
+  outlined, prescribed-but-unwritten sets
   dashed, rest-pause and myo sets marked), RIR, volume, and **last time** — the same exercise
-  in the previous session of the same program and name, with ▲ / ▼ on the top set. Notes are
+  in the previous session of the same program and name, with ▲ / ▼ on the top set's e1RM.
+  Exercises done as a superset sit in one box labelled "Superset A", as in the log. Notes are
   split from the importers' prefixes: `instead of:`, `goal:`, `session:` (shown once for the
-  session), `written:` (the raw result cell). A note cell Excel stored as a time fraction
-  (`1.0208…`) is shown as what was typed (`24:30`). Previous / next of the same session name,
+  session), `written:` (the raw result cell). A note that starts with a number Excel stored as
+  a time (a whole number of minutes as a fraction of a day: `1.0208…`) is shown as typed (`24:30`). Previous / next of the same session name,
   copy link, and the watch recording (linking to it on the Workouts page) sit on top.
 - **Deep links** — `/api/log?session=YYYY-MM-DD&lift=<slug>` opens that session and marks the
   lift. The Strength page links there from logged points on the chart (click), the data

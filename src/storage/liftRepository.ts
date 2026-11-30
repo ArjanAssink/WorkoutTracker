@@ -77,6 +77,8 @@ export interface SetRecord extends Provenance {
   rowKg?: number;
   /** Reps in reserve the row was taken to, when the log said. */
   rir?: number;
+  /** The superset ("A", "B", …) the exercise was done in, from the box drawn in the log. */
+  superset?: string;
   /** JSON-encoded `LoggedSet[]` — Table Storage has no array type. */
   sets: string;
   notes?: string;

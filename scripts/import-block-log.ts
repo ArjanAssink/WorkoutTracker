@@ -17,7 +17,7 @@ import process from "node:process";
 import { loadTableTarget } from "../src/config/index.js";
 import { parseBlockLog, type ExerciseEntry } from "../src/ingest/blockLog.js";
 import { exerciseVariant } from "../src/domain/strength.js";
-import { readWorkbook, sheetRef } from "../src/ingest/xlsx.js";
+import { readBorders, readWorkbook, sheetRef } from "../src/ingest/xlsx.js";
 import { LiftRepository, type Provenance, type SetRecord } from "../src/storage/liftRepository.js";
 
 /** `sourceFile` + `sourceCells` for a record read from `cells` ("G12 result") of one sheet. */
@@ -40,6 +40,7 @@ export function toSetRecords(
     lift: e.lift.slug, family: e.lift.family, label: e.lift.label,
     ...(e.rowKg !== undefined ? { rowKg: e.rowKg } : {}),
     ...(e.rir !== undefined ? { rir: e.rir } : {}),
+    ...(e.superset ? { superset: e.superset } : {}),
     sets: JSON.stringify(e.sets),
     ...(e.notes ? { notes: e.notes } : {}),
     ...provenance(origin.file, e.sheet ?? origin.sheet, e.cells),
@@ -58,17 +59,20 @@ async function main(): Promise<void> {
 
   const program = values.program ?? basename(file, extname(file)).replace(/[_-]+/g, " ").trim();
   const now = new Date().toISOString();
-  const sheets = readWorkbook(readFileSync(file));
+  const buffer = readFileSync(file);
+  const sheets = readWorkbook(buffer);
   const sheetName = values.sheet ?? sheets.keys().next().value;
   const rows = sheetName !== undefined ? sheets.get(sheetName) : undefined;
   if (!rows) { console.error(`Sheet not found; the workbook has: ${[...sheets.keys()].join(", ")}`); process.exit(1); }
 
-  const entries = parseBlockLog(rows);
+  // Cell borders carry the supersets: a box around the result cells done together.
+  const entries = parseBlockLog(rows, sheetName !== undefined ? readBorders(buffer).get(sheetName) : undefined);
   const records = toSetRecords(entries, program, now, "block-log", { file, ...(sheetName !== undefined ? { sheet: sheetName } : {}) });
   const dates = [...new Set(entries.map((e) => e.date))].sort();
   console.log(`Program           : ${program}`);
   console.log(`Sessions          : ${dates.length} dates, ${dates[0]} → ${dates[dates.length - 1]}`);
   console.log(`Exercise rows     : ${entries.length}, of which ${entries.filter((e) => e.sets.length === 0).length} with no sets parsed`);
+  console.log(`In a superset     : ${entries.filter((e) => e.superset).length} rows, ${new Set(entries.filter((e) => e.superset).map((e) => `${e.date}|${e.superset}`)).size} supersets`);
   const perLift = new Map<string, number>();
   for (const e of entries) perLift.set(e.lift.label, (perLift.get(e.lift.label) ?? 0) + 1);
   for (const [label, n] of [...perLift].sort((a, b) => b[1] - a[1])) console.log(`  ${String(n).padStart(3)}  ${label}`);

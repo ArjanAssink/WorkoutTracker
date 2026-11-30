@@ -129,6 +129,10 @@ tr.detail > td { padding: 2px 0 22px; }
 .facts dd { margin: 2px 0 0; font-variant-numeric: tabular-nums; } .facts dd small { color: var(--text-muted); font-size: 12px; margin-left: 4px; } .facts dd a { color: var(--series-1); }
 .notes { white-space: pre-wrap; margin: 0 0 14px; padding: 8px 10px; border-left: 2px solid var(--axis); color: var(--text-secondary); font-size: 13px; }
 .ex-list { list-style: none; margin: 0; padding: 0; counter-reset: ex; }
+.ss-group { list-style: none; border: 1px solid var(--axis); border-radius: 8px; margin: 8px 0; padding: 0 4px 2px; }
+.ss-group > .ex-list > .ex:first-child { border-top: 0; }
+.ss-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); padding: 8px 6px 0; }
+.ex-list > .ss-group + .ex { border-top: 0; }
 .ex { display: grid; grid-template-columns: 26px minmax(0, 1.3fr) minmax(0, 1.6fr) minmax(0, 1.1fr); gap: 4px 16px; padding: 10px 6px; border-top: 1px solid var(--border); border-radius: 6px; }
 .ex.target { background: var(--hover-wash); box-shadow: inset 3px 0 0 var(--series-1); }
 .ex .n { color: var(--text-muted); font-size: 12px; font-variant-numeric: tabular-nums; padding-top: 1px; }
@@ -474,8 +478,16 @@ function renderDetail(s) {
     if (e.goal) note("Goal", e.goal);
     for (const n of e.notes) note("", n);
     if (e.written) note("As written", e.written);
-    ol.append(el("li", { class: `ex${isTarget ? " target" : ""}`, "data-lift": e.lift.slug },
-      el("span", { class: "n", text: `${i + 1}` }), name, sets, meta, notes.childElementCount ? notes : null));
+    const item = el("li", { class: `ex${isTarget ? " target" : ""}`, "data-lift": e.lift.slug },
+      el("span", { class: "n", text: `${i + 1}` }), name, sets, meta, notes.childElementCount ? notes : null);
+    // A superset is boxed as the log boxes it: consecutive exercises sharing a letter, one frame.
+    const prevE = s.exercises[i - 1];
+    if (e.superset && prevE?.superset === e.superset) ol.lastElementChild.querySelector("ol").append(item);
+    else if (e.superset) {
+      const members = s.exercises.filter((x) => x.superset === e.superset).length;
+      ol.append(el("li", { class: "ss-group", "aria-label": `Superset ${e.superset}` },
+        el("div", { class: "ss-label", text: `Superset ${e.superset} · ${members} exercises, done back to back` }), el("ol", { class: "ex-list" }, item)));
+    } else ol.append(item);
   });
   wrap.append(ol);
   wrap.append(el("div", { class: "legend-line" },

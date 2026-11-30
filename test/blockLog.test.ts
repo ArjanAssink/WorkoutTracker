@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { findGrids, parseBlockLog, parseRir, parseSetTokens } from "../src/ingest/blockLog.js";
-import { readWorkbook, type Cell } from "../src/ingest/xlsx.js";
+import { boxGroups, findGrids, parseBlockLog, parseRir, parseSetTokens } from "../src/ingest/blockLog.js";
+import { cellRef, readWorkbook, type Cell, type CellBorder } from "../src/ingest/xlsx.js";
 
 describe("parseSetTokens — every notation seen in the real log", () => {
   const reps = (s: string, kg?: number) => parseSetTokens(s, kg);
@@ -89,6 +89,46 @@ describe("findGrids and parseBlockLog on a synthetic sheet", () => {
   });
   it("ignores note lines sitting in a name column", () => {
     expect(parseBlockLog(sheet).some((e) => /morning weight/i.test(e.exercise))).toBe(false);
+  });
+});
+
+describe("supersets from boxed result cells, and notes that stop at the next grid", () => {
+  // Two grids side by side, close enough that the left grid's notes would run into the right one's names.
+  const sheet: Cell[][] = [
+    ["Session A", "weight", "sets", "01/09/2025", null, null, "Session B", "weight", "sets", "02/09/2025"],
+    ["Bench press", 60, 3, "8,8,8", "felt good", null, "Squat", 80, 3, "5,5,5"],
+    ["DB row", 30, 3, "10,10,10", null, null, "Calf raise", 40, 2, "15,15"],
+    ["Face pull", 15, 2, "15,15", null, null, "Plank", 0, 1, "60"],
+    ["Curl", 12, 2, "12,10", null, null, null, null, null, null],
+    ["Lateral raise", 8, 2, "15,12", null, null, null, null, null, null],
+  ];
+  const box = (left: boolean, right: boolean, top: boolean, bottom: boolean): CellBorder => ({ left, right, top, bottom });
+  const borders = new Map<string, CellBorder>([
+    // Session A, result column D: bench + row boxed together; face pull alone (top and bottom);
+    // curl + lateral raise in a box whose top is the face pull's bottom line.
+    [cellRef(1, 3), box(true, true, true, false)], [cellRef(2, 3), box(true, true, false, false)],
+    [cellRef(3, 3), box(true, true, true, true)], [cellRef(4, 3), box(true, true, false, false)], [cellRef(5, 3), box(true, true, false, true)],
+    // Session B, column J: squat + calf raise; plank unboxed.
+    [cellRef(1, 9), box(true, true, true, false)], [cellRef(2, 9), box(true, true, false, true)],
+  ]);
+
+  it("splits a run of boxed cells at every horizontal line", () => {
+    expect([...boxGroups(1, 6, 3, borders)]).toEqual([[1, 1], [2, 1], [3, 2], [4, 3], [5, 3]]);
+  });
+
+  it("letters the boxes of two or more exercises per session; a box of one is no superset", () => {
+    const entries = parseBlockLog(sheet, borders);
+    expect(entries.map((e) => [e.exercise, e.superset ?? "-"])).toEqual([
+      ["Bench press", "A"], ["DB row", "A"], ["Face pull", "-"], ["Curl", "B"], ["Lateral raise", "B"],
+      ["Squat", "A"], ["Calf raise", "A"], ["Plank", "-"],
+    ]);
+    expect(parseBlockLog(sheet).every((e) => e.superset === undefined)).toBe(true);
+  });
+
+  it("reads notes only up to the next grid's exercise column", () => {
+    const bench = parseBlockLog(sheet).find((e) => e.exercise === "Bench press")!;
+    expect(bench.notes).toBe("felt good");
+    expect(bench.cells).toContain("E2:F2 notes");
   });
 });
 
