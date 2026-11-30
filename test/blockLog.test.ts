@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { boxGroups, findGrids, parseBlockLog, parseRir, parseSetTokens } from "../src/ingest/blockLog.js";
+import { boxGroups, dedupeEntries, findGrids, parseBlockLog, parseRir, parseSetTokens } from "../src/ingest/blockLog.js";
 import { cellRef, readWorkbook, type Cell, type CellBorder } from "../src/ingest/xlsx.js";
 
 describe("parseSetTokens — every notation seen in the real log", () => {
@@ -129,6 +129,24 @@ describe("supersets from boxed result cells, and notes that stop at the next gri
     const bench = parseBlockLog(sheet).find((e) => e.exercise === "Bench press")!;
     expect(bench.notes).toBe("felt good");
     expect(bench.cells).toContain("E2:F2 notes");
+  });
+});
+
+describe("dedupeEntries — two grids under one date", () => {
+  const sheet: Cell[][] = [
+    ["Session A", "weight", "sets", "05/01/2026"],
+    ["Bench press", 60, 3, "8,8,8"],
+    ["Squat", 80, 3, "5,5,5"],
+    [],
+    // The same date again: an empty template, then a filled grid that disagrees on squat.
+    ["Session A", "weight", "sets", "05/01/2026"],
+    ["Bench press", 60, 3, null],
+    ["Squat", 80, 3, "5,5,4"],
+  ];
+  it("never lets an empty row replace a filled one, and flags rows that disagree", () => {
+    const { entries, conflicts } = dedupeEntries(parseBlockLog(sheet));
+    expect(entries.map((e) => [e.exercise, e.sets.length, e.cells?.[2]])).toEqual([["Bench press", 3, "D2 result"], ["Squat", 3, "D7 result"]]);
+    expect(conflicts.map((c) => [c.kept.exercise, c.unresolved])).toEqual([["Bench press", false], ["Squat", true]]);
   });
 });
 

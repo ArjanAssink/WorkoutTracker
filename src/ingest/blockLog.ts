@@ -230,3 +230,34 @@ export function parseBlockLog(rows: Cell[][], borders?: ReadonlyMap<string, Cell
   }
   return entries.sort((a, b) => a.date.localeCompare(b.date));
 }
+
+/** Two rows the importer would store under one key (date, lift, exercise), and the one kept. */
+export interface KeyConflict {
+  key: string;
+  kept: ExerciseEntry;
+  dropped: ExerciseEntry;
+  /** Both rows had sets and they differ: nothing can tell which is right; the sheet needs fixing. */
+  unresolved: boolean;
+}
+
+/**
+ * One entry per stored key. A grid whose date repeats another's — a template copied ahead,
+ * a date typed twice — puts two rows under one key, and the table keeps whichever is written
+ * last; an empty row must never replace a filled one. The row with more sets wins; on a tie
+ * the later one, as before. Every collision is returned so the import can name the cells.
+ */
+export function dedupeEntries(entries: readonly ExerciseEntry[]): { entries: ExerciseEntry[]; conflicts: KeyConflict[] } {
+  const slug = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const best = new Map<string, ExerciseEntry>();
+  const conflicts: KeyConflict[] = [];
+  for (const e of entries) {
+    const key = `${e.date}|${e.lift.slug}|${slug(e.exercise)}`;
+    const prev = best.get(key);
+    if (!prev) { best.set(key, e); continue; }
+    const keep = e.sets.length >= prev.sets.length ? e : prev, drop = keep === e ? prev : e;
+    best.set(key, keep);
+    conflicts.push({ key, kept: keep, dropped: drop, unresolved: drop.sets.length > 0 && JSON.stringify(drop.sets) !== JSON.stringify(keep.sets) });
+  }
+  const kept = new Set(best.values());
+  return { entries: entries.filter((e) => kept.has(e)), conflicts };
+}

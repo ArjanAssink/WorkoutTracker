@@ -413,6 +413,11 @@ superset. A row's notes are the cells after its result, up to where the next gri
 column starts — without that limit the neighbouring exercise's name was read as a note.
 Re-run the import after changing either rule; it upserts the same rows.
 
+A grid whose date repeats another's (a template copied ahead, a date typed twice) puts two
+rows under one stored key. The importer keeps the one with more sets — an empty row never
+replaces a filled one — and lists every such pair with both result cells; "both filled, fix
+the date in the sheet" means only the workbook can say which is right.
+
 Pull-ups and chin-ups are a family of their own. The log's number is the added load (0 is
 bodyweight). The estimate is made on the whole load moved — the weigh-in nearest the session
 (within ten days) plus that load — and the page shows that total, with the split beside it:

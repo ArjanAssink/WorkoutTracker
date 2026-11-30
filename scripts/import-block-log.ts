@@ -15,7 +15,7 @@ import { basename, extname } from "node:path";
 import { parseArgs } from "node:util";
 import process from "node:process";
 import { loadTableTarget } from "../src/config/index.js";
-import { parseBlockLog, type ExerciseEntry } from "../src/ingest/blockLog.js";
+import { dedupeEntries, parseBlockLog, type ExerciseEntry } from "../src/ingest/blockLog.js";
 import { exerciseVariant } from "../src/domain/strength.js";
 import { readBorders, readWorkbook, sheetRef } from "../src/ingest/xlsx.js";
 import { LiftRepository, type Provenance, type SetRecord } from "../src/storage/liftRepository.js";
@@ -66,7 +66,9 @@ async function main(): Promise<void> {
   if (!rows) { console.error(`Sheet not found; the workbook has: ${[...sheets.keys()].join(", ")}`); process.exit(1); }
 
   // Cell borders carry the supersets: a box around the result cells done together.
-  const entries = parseBlockLog(rows, sheetName !== undefined ? readBorders(buffer).get(sheetName) : undefined);
+  const parsed = parseBlockLog(rows, sheetName !== undefined ? readBorders(buffer).get(sheetName) : undefined);
+  // Two grids under one date would store two rows under one key; keep the filled one, name the rest.
+  const { entries, conflicts } = dedupeEntries(parsed);
   const records = toSetRecords(entries, program, now, "block-log", { file, ...(sheetName !== undefined ? { sheet: sheetName } : {}) });
   const dates = [...new Set(entries.map((e) => e.date))].sort();
   console.log(`Program           : ${program}`);
@@ -77,6 +79,13 @@ async function main(): Promise<void> {
   for (const e of entries) perLift.set(e.lift.label, (perLift.get(e.lift.label) ?? 0) + 1);
   for (const [label, n] of [...perLift].sort((a, b) => b[1] - a[1])) console.log(`  ${String(n).padStart(3)}  ${label}`);
   for (const e of entries.filter((x) => x.sets.length === 0 && x.rowKg)) console.log(`  unparsed: ${e.date} ${e.exercise} — reps cell empty or unreadable`);
+  if (conflicts.length) {
+    const where = (e: ExerciseEntry) => e.cells?.find((c) => c.endsWith(" result"))?.replace(" result", "") ?? "?";
+    console.log(`\nSame date, lift and exercise twice: ${conflicts.length} rows — a grid's date repeats another's`);
+    for (const c of conflicts) {
+      console.log(`  ${c.kept.date} ${c.kept.exercise}: kept ${where(c.kept)} (${c.kept.sets.length} sets), dropped ${where(c.dropped)} (${c.dropped.sets.length} sets)${c.unresolved ? " — both filled, fix the date in the sheet" : ""}`);
+    }
+  }
 
   if (values["dry-run"]) { console.log("\nDry run — nothing written."); return; }
   const target = loadTableTarget();
