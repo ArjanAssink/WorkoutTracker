@@ -31,7 +31,7 @@ import { parseWeekAnnotation, type WeekAnnotation } from "../src/domain/weekAnno
 import { composeWeeklySummary } from "../src/domain/weeklySummary.js";
 import { composeCheckIn } from "../src/domain/milestones.js";
 import { repMaxesByVariant, repMaxesFromSets, type LiftFamily } from "../src/domain/strength.js";
-import { buildSessions, filterSessions, parseSessionFilter, recordingsByDay, type SetRow } from "../src/domain/liftSessions.js";
+import { buildSessions, filterSessions, parseSessionFilter, recordingsByDay, sessionIndex, type SetRow } from "../src/domain/liftSessions.js";
 import { advanceReadMarker, NOTIFICATION_ID, notificationId, presentNotification, titleOf, unreadCount, NOTIFICATION_LINKS, type AppNotification, type NotificationKind } from "../src/domain/notifications.js";
 
 // Preview labels are deliberately temporary; the Function API persists real labels.
@@ -443,6 +443,7 @@ createServer(async (request, response) => {
   if (url.pathname === "/api/lifts/sessions") {
     // The real grouping and filters over the invented rows, as the Function serves them.
     const sessions = filterSessions(buildSessions(SET_ROWS), parseSessionFilter(url.searchParams));
+    if (url.searchParams.get("index") === "1") return json(200, { sessions: sessionIndex(sessions) });
     const dates = new Set(sessions.map((s) => s.date));
     const byDay = recordingsByDay(ALL.map((w) => ({ id: w.id, startedAt: w.startedAt, activityType: w.activityType, durationSeconds: w.durationSeconds, ...(w.averageHeartRate ? { averageHeartRate: w.averageHeartRate } : {}), effort: Math.round(w.effort) })), "Europe/Amsterdam");
     return json(200, { sessions, recordings: Object.fromEntries([...byDay].filter(([d]) => dates.has(d))), timeZone: "Europe/Amsterdam" });

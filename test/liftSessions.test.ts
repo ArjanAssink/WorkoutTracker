@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  buildSessions, filterSessions, localDay, parseRowNotes, parseSessionFilter, recordingsByDay, restoreExcelTime, splitSessionLabel, type SetRow,
+  buildSessions, filterSessions, sessionIndex, localDay, parseRowNotes, parseSessionFilter, recordingsByDay, restoreExcelTime, splitSessionLabel, type SetRow,
 } from "../src/domain/liftSessions.js";
 
 const row = (over: Partial<SetRow>): SetRow => ({
@@ -82,6 +82,10 @@ describe("buildSessions", () => {
     expect(filterSessions(sessions, { title: "Full Body A" }).map((s) => s.date)).toEqual(["2025-08-12"]);
     expect(filterSessions(sessions, { lift: "ohp" }).map((s) => s.date)).toEqual(["2026-11-28"]);
     expect(filterSessions(sessions, { program: "Other" })).toHaveLength(0);
+  });
+
+  it("indexes sessions for linking", () => {
+    expect(sessionIndex(sessions)[0]).toEqual({ id: "2026-11-28", date: "2026-11-28", program: "Program X", title: "Session C" });
   });
 
   it("drops malformed query filters rather than failing", () => {

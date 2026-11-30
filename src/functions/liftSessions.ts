@@ -1,6 +1,6 @@
 import { app, type HttpRequest, type HttpResponseInit, type InvocationContext } from "@azure/functions";
 import { config } from "../config/index.js";
-import { buildSessions, filterSessions, parseSessionFilter, recordingsByDay, type SessionRecording } from "../domain/liftSessions.js";
+import { buildSessions, filterSessions, parseSessionFilter, recordingsByDay, sessionIndex, type SessionRecording } from "../domain/liftSessions.js";
 import { isAuthorised } from "../http/auth.js";
 import { ok, serverError, unauthorised } from "../http/responses.js";
 import { getLiftRepository, getRepository } from "./shared.js";
@@ -12,6 +12,9 @@ import { getLiftRepository, getRepository } from "./shared.js";
  *
  * `recordings` holds the watch's strength workouts on each session's day (local time), so
  * a session can show how long it took and link to the workout.
+ *
+ * `?index=1` answers only `{ id, date, program, title }` per session and skips the workout
+ * join — what the Workouts page needs to link a strength workout to its session.
  */
 const TIMEZONE = "Europe/Amsterdam";
 
@@ -29,6 +32,7 @@ export async function liftSessions(request: HttpRequest, context: InvocationCont
 export async function buildSessionsReport(params: URLSearchParams) {
   const rows = await (await getLiftRepository()).sets();
   const sessions = filterSessions(buildSessions(rows), parseSessionFilter(params));
+  if (params.get("index") === "1") return { sessions: sessionIndex(sessions) };
   const recordings: Record<string, SessionRecording[]> = {};
   if (sessions.length) {
     const dates = sessions.map((s) => s.date).sort();

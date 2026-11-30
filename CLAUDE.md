@@ -341,7 +341,8 @@ malformed envelope still returns 400. Keep that asymmetry.
 - **The lifting log (`/api/log`) is the `set` rows regrouped into sessions** (`domain/liftSessions.ts`,
   `GET /api/lifts/sessions`). Session id = date (`<date>~<label-slug>` only when a day has two);
   other pages deep-link with `?session=<date>&lift=<slug>`, so keep that contract. The Strength
-  page builds those links from `source: "block-log"` points and `RepMaxCell.session`.
+  page builds those links from `source: "block-log"` points and `RepMaxCell.session`; the
+  Workouts page from `?index=1`, joining strength workouts by their Amsterdam calendar day.
 - **Strength is its own page, table and importers** (`strength.ts`, `liftRepository.ts`,
   `scripts/import-lifts.ts`, `scripts/import-block-log.ts`). Four record kinds share the
   `lifts` table by partition; `set` rows hold every logged set as written (JSON in a

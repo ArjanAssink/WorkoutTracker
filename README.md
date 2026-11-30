@@ -43,7 +43,7 @@ All but `/api/health` require the shared secret in an `x-api-key` header
 | `GET`/`POST` | `/api/workouts/tags` | Every workout's tags (`{ tags: { <id>: [...] } }`), or replace one workout's: `{ id, startedAt, tags }`; an empty list clears them. |
 | `GET`  | `/api/strength`  | The Strength page: PRs over time, rep-max board, block tracker. `?lift=<slug>` opens on one lift. |
 | `GET`  | `/api/log`       | The lifting log: every logged session, filterable by range, program, session name and lift; open one for every exercise, set and note. `?session=<date>&lift=<slug>` opens a session with that lift marked. See "The lifting log". |
-| `GET`  | `/api/lifts/sessions` | Every logged session with its exercises and sets, newest first (`?from=&to=&program=&title=&lift=` narrow it), plus the watch's strength recordings on those days. |
+| `GET`  | `/api/lifts/sessions` | Every logged session with its exercises and sets, newest first (`?from=&to=&program=&title=&lift=` narrow it), plus the watch's strength recordings on those days. `?index=1`: only `{ id, date, program, title }` each. |
 | `GET`  | `/api/recovery`  | The Recovery page: sleep, resting HR and HRV against training load. |
 | `GET`  | `/api/map`       | The Routes page: every GPS track, home as the hero and each place away as a card. |
 | `GET`  | `/api/strava/connect` | Start the Strava OAuth flow (`?key=` accepted, it opens in a browser). |
@@ -559,7 +559,9 @@ session's id is its date (one per day so far); a second session on the same day 
 - **Deep links** — `/api/log?session=YYYY-MM-DD&lift=<slug>` opens that session and marks the
   lift. The Strength page links there from logged points on the chart (click), the data
   table's dates and the from-the-logs rep-max cells; PR-log entries have no session to open.
-  A date with no session opens the nearest one with that lift, and says so.
+  A date with no session opens the nearest one with that lift, and says so. A strength
+  workout on the Workouts page links to its day's session at the top of its detail (it reads
+  `/api/lifts/sessions?index=1`, the sessions without their sets).
 
 ## Recovery
 

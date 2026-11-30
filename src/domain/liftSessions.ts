@@ -299,3 +299,8 @@ export function filterSessions(sessions: readonly LiftSession[], f: SessionFilte
     (!f.program || s.program === f.program) && (!f.title || s.title === f.title) &&
     (!f.lift || s.exercises.some((e) => e.lift.slug === f.lift)));
 }
+
+/** Just enough to link to a session: the Workouts page's view of the log. */
+export function sessionIndex(sessions: readonly LiftSession[]): Array<Pick<LiftSession, "id" | "date" | "program" | "title">> {
+  return sessions.map(({ id, date, program, title }) => ({ id, date, program, title }));
+}
