@@ -1,8 +1,9 @@
 import { app, type HttpRequest, type HttpResponseInit, type InvocationContext } from "@azure/functions";
 import { config } from "../config/index.js";
-import { buildSessions, filterSessions, parseSessionFilter, recordingsByDay, sessionIndex, type SessionRecording } from "../domain/liftSessions.js";
+import { applyStrengthPoints, buildSessions, filterSessions, parseSessionFilter, recordingsByDay, sessionIndex, type SessionRecording } from "../domain/liftSessions.js";
 import { isAuthorised } from "../http/auth.js";
 import { ok, serverError, unauthorised } from "../http/responses.js";
+import { buildLiftsReport } from "./getLifts.js";
 import { getLiftRepository, getRepository } from "./shared.js";
 
 /**
@@ -33,6 +34,8 @@ export async function buildSessionsReport(params: URLSearchParams) {
   const rows = await (await getLiftRepository()).sets();
   const sessions = filterSessions(buildSessions(rows), parseSessionFilter(params));
   if (params.get("index") === "1") return { sessions: sessionIndex(sessions) };
+  // The Strength page's top sets and estimates (personal curve, weigh-ins), so both pages agree.
+  applyStrengthPoints(sessions, (await buildLiftsReport()).prs);
   const recordings: Record<string, SessionRecording[]> = {};
   if (sessions.length) {
     const dates = sessions.map((s) => s.date).sort();

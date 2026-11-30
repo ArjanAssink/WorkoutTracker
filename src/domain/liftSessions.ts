@@ -1,4 +1,4 @@
-import type { LiftFamily } from "./strength.js";
+import { topSet, type Estimator, type LiftFamily } from "./strength.js";
 
 /**
  * Lifting sessions, rebuilt from the `set` rows. A row is one exercise of one session as it
@@ -48,8 +48,13 @@ export interface SessionExercise {
   rir?: number;
   rowKg?: number;
   sets: SessionSet[];
-  /** The heaviest set actually written (not prescribed-only), by load then reps. */
-  top?: { kg: number | "bw"; reps: number };
+  /**
+   * The set that implies the highest one-rep max — five reps beat a slightly heavier warm-up single.
+   * Counted as reps + the row's RIR, like the Strength page. `e1rm` is added load for a
+   * bodyweight lift. Where the Strength page charts this lift and session, its numbers are
+   * used (`applyStrengthPoints`); otherwise Wendler over the sets as written.
+   */
+  top?: SessionTop;
   /** Σ kg × reps over the written sets with a numeric load: external load only. */
   volumeKg: number;
   reps: number;
@@ -61,6 +66,15 @@ export interface SessionExercise {
   notes: string[];
   sourceFile?: string;
   sourceCells?: string;
+}
+
+export interface SessionTop {
+  kg: number | "bw";
+  reps: number;
+  e1rm?: number;
+  estimator?: Estimator;
+  /** Bodyweight lifts: body plus the added load the estimate was made on. */
+  loadKg?: number;
 }
 
 export interface LiftSession {
@@ -94,12 +108,14 @@ export function splitSessionLabel(label: string): { title: string; week?: number
 
 /**
  * Excel stores a typed `24:30` as a fraction of a day (1.0208333…), and the block log's
- * note cells came through as that number. A leading float with a long tail is turned back
- * into what was typed; a short decimal ("1.25") is left alone, since it may mean anything.
+ * note cells came through as that number. A leading decimal that is a whole number of
+ * minutes as a day fraction is turned back into what was typed — every such note in the
+ * log is (`1.25` is 30:00). Any other number is left alone.
  */
 export function restoreExcelTime(text: string): string {
-  return text.replace(/^(\d+\.\d{6,})(?=\s|$)/, (raw) => {
-    const minutes = Math.round(Number(raw) * 24 * 60);
+  return text.replace(/^(\d+\.\d+)(?=\s|$)/, (raw) => {
+    const exact = Number(raw) * 24 * 60, minutes = Math.round(exact);
+    if (Math.abs(exact - minutes) > 1e-6) return raw;
     return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}`;
   });
 }
@@ -141,14 +157,28 @@ function weight(kg: number | "bw" | undefined): number {
   return typeof kg === "number" ? kg : kg === "bw" ? 0 : -1;
 }
 
-function buildExercise(row: SetRow): { exercise: SessionExercise; sessionNotes: string[] } {
-  const sets = parseSets(row.sets);
-  const done = sets.filter((s) => !s.assumed);
+/**
+ * The session's best set by estimated 1RM over what was written — not prescribed-only, not a
+ * rest-pause or myo mini-set. Bodyweight sets have no load to estimate from, so a row of them
+ * falls back to the most reps.
+ */
+export function bestSet(sets: readonly SessionSet[], rir: number | undefined): SessionTop | undefined {
+  const done = sets.filter((s) => !s.assumed && !s.restPause && !s.myo);
+  const loaded = done.filter((s): s is SessionSet & { kg: number } => typeof s.kg === "number" && s.kg > 0);
+  const best = topSet(loaded, rir, undefined);
+  if (best) return { kg: best.set.kg, reps: best.set.reps, e1rm: best.e1rm, estimator: best.estimator };
   let top: SessionSet | undefined;
   for (const s of done) {
     if (s.kg === undefined) continue;
     if (!top || weight(s.kg) > weight(top.kg) || (weight(s.kg) === weight(top.kg) && s.reps > top.reps)) top = s;
   }
+  return top && top.kg !== undefined ? { kg: top.kg, reps: top.reps } : undefined;
+}
+
+function buildExercise(row: SetRow): { exercise: SessionExercise; sessionNotes: string[] } {
+  const sets = parseSets(row.sets);
+  const done = sets.filter((s) => !s.assumed);
+  const top = bestSet(sets, row.rir);
   const notes = parseRowNotes(row.notes);
   const volume = done.reduce((n, s) => n + (typeof s.kg === "number" ? s.kg * s.reps : 0), 0);
   return {
@@ -159,7 +189,7 @@ function buildExercise(row: SetRow): { exercise: SessionExercise; sessionNotes: 
       ...(row.rir !== undefined ? { rir: row.rir } : {}),
       ...(row.rowKg !== undefined ? { rowKg: row.rowKg } : {}),
       sets,
-      ...(top && top.kg !== undefined ? { top: { kg: top.kg, reps: top.reps } } : {}),
+      ...(top ? { top } : {}),
       volumeKg: Math.round(volume * 10) / 10,
       reps: done.reduce((n, s) => n + s.reps, 0),
       ...(notes.written ? { written: notes.written } : {}),
@@ -303,4 +333,35 @@ export function filterSessions(sessions: readonly LiftSession[], f: SessionFilte
 /** Just enough to link to a session: the Workouts page's view of the log. */
 export function sessionIndex(sessions: readonly LiftSession[]): Array<Pick<LiftSession, "id" | "date" | "program" | "title">> {
   return sessions.map(({ id, date, program, title }) => ({ id, date, program, title }));
+}
+
+/** A point of the Strength page's series: one session's top set of one lift and notch. */
+export interface StrengthPoint {
+  date: string;
+  kg: number;
+  reps: number;
+  e1rm: number;
+  estimator: Estimator;
+  variant?: string;
+  loadKg?: number;
+  source?: string;
+}
+
+/**
+ * Put the Strength page's own top set and estimate on each exercise it charts, so the two
+ * pages never disagree: it knows the personal rep curve and, for a bodyweight lift, the
+ * weigh-in. Accessories are not charted and keep the Wendler estimate from the sets.
+ */
+export function applyStrengthPoints(sessions: LiftSession[], series: ReadonlyArray<{ lift: { slug: string }; points: readonly StrengthPoint[] }>): void {
+  const byKey = new Map<string, StrengthPoint>();
+  for (const s of series) for (const p of s.points) if (p.source === "block-log") byKey.set(`${p.date}|${s.lift.slug}|${p.variant ?? ""}`, p);
+  for (const session of sessions) {
+    for (const e of session.exercises) {
+      const p = byKey.get(`${session.date}|${e.lift.slug}|${e.variant ?? ""}`);
+      if (!p) continue;
+      // Two rows of one lift in a session share a point; it belongs to the row holding the set.
+      if (!e.sets.some((x) => x.reps === p.reps && (x.kg === p.kg || (x.kg === "bw" && p.kg === 0)))) continue;
+      e.top = { kg: p.kg, reps: p.reps, e1rm: p.e1rm, estimator: p.estimator, ...(p.loadKg !== undefined ? { loadKg: p.loadKg } : {}) };
+    }
+  }
 }

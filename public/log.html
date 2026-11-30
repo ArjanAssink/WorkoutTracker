@@ -450,12 +450,22 @@ function renderDetail(s) {
     if (!e.sets.length) sets.append(el("span", { class: "set assumed", text: e.written ?? "no sets written" }));
     const meta = el("div", { class: "meta" });
     const line = (k, v, cls) => meta.append(el("span", {}, el("span", { class: "k", text: `${k} ` }), el("span", { class: cls, text: v })));
+    // The top set is the one implying the highest 1RM, as on the Strength page; a bodyweight lift's is added load.
+    if (top?.e1rm !== undefined) {
+      const added = top.loadKg !== undefined;
+      const value = `${added ? (top.e1rm < 0 ? "−" : "+") : ""}${Math.abs(top.e1rm).toFixed(1)} kg`;
+      const how = top.estimator === "personal" ? "your rep curve" : "Wendler";
+      meta.append(el("span", { title: `From ${setText(top)}${e.rir ? ` read as ${top.reps + e.rir} reps (${e.rir} RIR)` : ""}, ${how}${added ? "; added load, body excluded" : ""}` },
+        el("span", { class: "k", text: "e1RM " }), el("span", { text: value }), el("span", { class: "k", text: ` · ${how}` })));
+    }
     if (e.rir !== undefined) line("RIR", `${e.rir}`);
     if (e.volumeKg) line("Volume", `${Math.round(e.volumeKg)} kg`);
     if (last) {
-      const a = loadOf(top), b = loadOf(lastTop);
+      // Compared on the estimated 1RM where both have one: more reps at a little less weight can be progress.
+      const both = top?.e1rm !== undefined && lastTop?.e1rm !== undefined;
+      const a = both ? top.e1rm : loadOf(top), b = both ? lastTop.e1rm : loadOf(lastTop);
       let cls = "", arrow = "";
-      if (a !== undefined && b !== undefined) { if (a > b || (a === b && top.reps > lastTop.reps)) { cls = "up"; arrow = " ▲"; } else if (a < b || (a === b && top.reps < lastTop.reps)) { cls = "down"; arrow = " ▼"; } else arrow = " ="; }
+      if (a !== undefined && b !== undefined) { const d = Math.round((a - b) * 10) / 10; if (d > 0 || (d === 0 && !both && top.reps > lastTop.reps)) { cls = "up"; arrow = " ▲"; } else if (d < 0 || (d === 0 && !both && top.reps < lastTop.reps)) { cls = "down"; arrow = " ▼"; } else arrow = " ="; }
       line("Last time", `${lastTop ? setText(lastTop) : last.sets.map(setText).join(", ")}${arrow}`, cls);
     }
     const notes = el("div", { class: "ex-notes" });
@@ -469,10 +479,10 @@ function renderDetail(s) {
   });
   wrap.append(ol);
   wrap.append(el("div", { class: "legend-line" },
-    el("span", { class: "set top", text: "100 × 5" }), "top set",
+    el("span", { class: "set top", text: "100 × 5" }), "top set — the highest estimated 1RM",
     el("span", { class: "set assumed", text: "100 × 5" }), "prescribed, not written",
     el("span", { class: "set sub" }, "40 × 5", el("sup", { text: "rp" })), "rest-pause / myo",
-    el("span", { text: "▲ ▼ against the previous session of the same name" })));
+    el("span", { text: "▲ ▼ the top set's e1RM against the previous session of the same name" })));
   if (s.sourceFile) wrap.append(el("div", { class: "sess-foot", text: `From ${s.sourceFile} — hover an exercise for its cells.` }));
   return wrap;
 }

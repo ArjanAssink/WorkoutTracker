@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  buildSessions, filterSessions, sessionIndex, localDay, parseRowNotes, parseSessionFilter, recordingsByDay, restoreExcelTime, splitSessionLabel, type SetRow,
+  applyStrengthPoints, bestSet, buildSessions, filterSessions, sessionIndex, localDay, parseRowNotes, parseSessionFilter, recordingsByDay, restoreExcelTime, splitSessionLabel, type SetRow,
 } from "../src/domain/liftSessions.js";
 
 const row = (over: Partial<SetRow>): SetRow => ({
@@ -24,7 +24,9 @@ describe("notes", () => {
   it("turns an Excel time fraction back into what was typed", () => {
     expect(restoreExcelTime("1.0208333333333333 seat 4")).toBe("24:30 seat 4");
     expect(restoreExcelTime("0.7083333333333334")).toBe("17:00");
-    expect(restoreExcelTime("1.25")).toBe("1.25");
+    expect(restoreExcelTime("1.25")).toBe("30:00");
+    expect(restoreExcelTime("0.21875 neck work")).toBe("5:15 neck work");
+    expect(restoreExcelTime("1.2345 plates")).toBe("1.2345 plates");
     expect(restoreExcelTime("Neutral grip")).toBe("Neutral grip");
   });
   it("splits the importers' prefixed parts", () => {
@@ -58,7 +60,7 @@ describe("buildSessions", () => {
   it("counts written sets only, and volume from numeric loads", () => {
     const s = sessions[0]!;
     expect(s.totals).toEqual({ exercises: 3, sets: 5, reps: 25, volumeKg: 100 * 5 + 120 * 8 });
-    expect(s.exercises[0]!.top).toEqual({ kg: 100, reps: 5 });
+    expect(s.exercises[0]!.top).toMatchObject({ kg: 100, reps: 5, estimator: "wendler" });
     expect(s.exercises[2]!.top).toBeUndefined();
   });
 
@@ -103,5 +105,25 @@ describe("recordings", () => {
       { id: "c", startedAt: "2026-11-28T12:00:00Z", activityType: "functionalstrength", durationSeconds: 3600 },
     ], "Europe/Amsterdam");
     expect(map.get("2026-11-28")!.map((w) => w.id)).toEqual(["c", "a"]);
+  });
+});
+
+describe("top set", () => {
+  it("is the set with the highest estimated 1RM, not the heaviest", () => {
+    // A heavier single before the working sets: 60 × 5 implies more than 63 × 1.
+    const top = bestSet([{ kg: 63, reps: 1 }, { kg: 60, reps: 5 }, { kg: 60, reps: 5 }, { kg: 60, reps: 5 }], undefined)!;
+    expect(top).toMatchObject({ kg: 60, reps: 5 });
+    expect(top.e1rm!).toBeGreaterThan(63);
+  });
+  it("counts reps in reserve, and skips prescribed, rest-pause and myo sets", () => {
+    expect(bestSet([{ kg: 50, reps: 5 }, { kg: 70, reps: 5, assumed: true }, { kg: 50, reps: 9, restPause: true }], 2)).toMatchObject({ kg: 50, reps: 5 });
+  });
+  it("falls back to the most reps for bodyweight sets", () => {
+    expect(bestSet([{ kg: "bw", reps: 8 }, { kg: "bw", reps: 10 }], undefined)).toEqual({ kg: "bw", reps: 10 });
+  });
+  it("takes the Strength page's estimate where it charts the lift", () => {
+    const [s] = buildSessions([row({ sets: JSON.stringify([{ kg: 125, reps: 1 }, { kg: 120, reps: 5 }]) })]);
+    applyStrengthPoints([s!], [{ lift: { slug: "sg-rdl" }, points: [{ date: "2026-11-28", kg: 120, reps: 5, e1rm: 129.4, estimator: "personal", source: "block-log" }] }]);
+    expect(s!.exercises[0]!.top).toEqual({ kg: 120, reps: 5, e1rm: 129.4, estimator: "personal" });
   });
 });
