@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 @main
 struct WorkoutSyncApp: App {
@@ -10,6 +11,7 @@ struct WorkoutSyncApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
+        UNUserNotificationCenter.current().delegate = NotificationPresenter.shared
         let settings = AppSettings()
         let engine = SyncEngine(settings: settings)
         // At every launch — iOS launches the app in the background for HealthKit delivery,

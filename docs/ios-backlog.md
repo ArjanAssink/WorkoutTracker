@@ -208,6 +208,11 @@ time. Recording here puts both on one workout, saved to Health by the app itself
   connected — tap to record" and opens the screen when the app comes up. Closing the screen keeps
   the connection, so it doesn't pop straight back; the next switch-on does. *Inferred:* the pending
   connect wakes a suspended app (bluetooth-central); not after a swipe-away.
+- **Strap battery** (2026-12-01): every battery read is kept with its time (survives the strap
+  switching off). At End the last known level goes on the recording (shown in review, saved on the
+  workout as metadata `WorkoutSyncStrapBattery`); below 60% a "Charge your strap" notification
+  fires. `NotificationPresenter` shows notifications while the app is open, or that one never would.
+  The strap row shows the last known level when the strap is not connected.
 - No active energy: the app has no calorie model. The backend scores by heart rate, so nothing is lost there.
 - UI: a heart button over the dashboard (bottom right) opens it; while a recording runs or waits for
   Save, a bar there shows activity, time and bpm. Also from the sync screen.

@@ -191,7 +191,12 @@ private struct StrapStatusRow: View {
             VStack(alignment: .leading) {
                 Text(text)
                 if let battery = monitor.battery, isConnected {
-                    Text("Battery \(battery)%").font(.caption).foregroundStyle(battery < 20 ? Color.orange : Color.secondary)
+                    Text("Battery \(battery)%").font(.caption)
+                        .foregroundStyle(battery < WorkoutRecorder.lowBattery ? Color.orange : Color.secondary)
+                } else if let last = monitor.lastBattery {
+                    Text("Battery \(last.level)% when last seen, \(last.at.formatted(.relative(presentation: .named)))")
+                        .font(.caption)
+                        .foregroundStyle(last.level < WorkoutRecorder.lowBattery ? Color.orange : Color.secondary)
                 }
             }
             Spacer()
@@ -345,6 +350,12 @@ private struct ReviewView: View {
                     LabeledContent("Max HR", value: rec.maximum.map { "\($0) bpm" } ?? "—")
                     LabeledContent("Readings", value: coverage(rec))
                     if let strap = rec.strap?.name { LabeledContent("Strap", value: strap) }
+                    if let level = rec.battery {
+                        LabeledContent("Strap battery") {
+                            Text(level < WorkoutRecorder.lowBattery ? "\(level)% — charge it" : "\(level)%")
+                                .foregroundStyle(level < WorkoutRecorder.lowBattery ? Color.orange : Color.secondary)
+                        }
+                    }
                 }
                 Section {
                     Button {

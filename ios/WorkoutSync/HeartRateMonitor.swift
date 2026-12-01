@@ -66,6 +66,8 @@ final class HeartRateMonitor: NSObject, ObservableObject {
     private static let savedKey = "heartRateStrapID"
     private static let savedNameKey = "heartRateStrapName"
     private static let lastUsedKey = "heartRateStrapLastUsed"
+    private static let batteryKey = "heartRateStrapBattery"
+    private static let batteryAtKey = "heartRateStrapBatteryAt"
     private static let restoreID = "workout-sync-hr-strap"
 
     private var central: CBCentralManager?
@@ -93,6 +95,20 @@ final class HeartRateMonitor: NSObject, ObservableObject {
         return Remembered(id: savedID,
                           name: d.string(forKey: Self.savedNameKey) ?? "Heart-rate strap",
                           lastUsed: d.object(forKey: Self.lastUsedKey) as? Date)
+    }
+
+    /// The strap's battery as last read, kept after it disconnects — the recorder takes it at
+    /// End, by when the strap is often already off.
+    struct BatteryReading {
+        let level: Int
+        let at: Date
+    }
+
+    var lastBattery: BatteryReading? {
+        let d = UserDefaults.standard
+        guard let at = d.object(forKey: Self.batteryAtKey) as? Date,
+              let level = d.object(forKey: Self.batteryKey) as? Int else { return nil }
+        return BatteryReading(level: level, at: at)
     }
 
     /// Called when a recording starts on the connected strap.
@@ -155,6 +171,8 @@ final class HeartRateMonitor: NSObject, ObservableObject {
         savedID = nil
         UserDefaults.standard.removeObject(forKey: Self.savedNameKey)
         UserDefaults.standard.removeObject(forKey: Self.lastUsedKey)
+        UserDefaults.standard.removeObject(forKey: Self.batteryKey)
+        UserDefaults.standard.removeObject(forKey: Self.batteryAtKey)
         strap = nil
         bpm = nil
         battery = nil
@@ -239,7 +257,10 @@ final class HeartRateMonitor: NSObject, ObservableObject {
             lastReading = now
             onReading?(now, reading.bpm)
         case Self.batteryLevel:
-            battery = data.first.map(Int.init)
+            guard let level = data.first.map(Int.init), (0...100).contains(level) else { return }
+            battery = level
+            UserDefaults.standard.set(level, forKey: Self.batteryKey)
+            UserDefaults.standard.set(Date(), forKey: Self.batteryAtKey)
         case Self.manufacturerName:
             strap?.manufacturer = String(decoding: data, as: UTF8.self)
         case Self.modelNumber:

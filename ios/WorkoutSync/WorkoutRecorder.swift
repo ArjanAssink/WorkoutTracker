@@ -44,6 +44,9 @@ struct Recording: Codable {
     var bpm: [Int] = []
     var strap: StrapInfo?
     var lastWrite: Date?
+    /// The strap's battery as last read when the workout ended (percent), and when it was read.
+    var battery: Int?
+    var batteryAt: Date?
 
     var count: Int { bpm.count }
     var average: Double? { bpm.isEmpty ? nil : Double(bpm.reduce(0, +)) / Double(bpm.count) }
@@ -202,10 +205,27 @@ final class WorkoutRecorder: ObservableObject {
     private func end(at date: Date) {
         guard phase == .recording, var rec = recording else { return }
         rec.end = max(date, rec.start.addingTimeInterval(1))
+        if let reading = monitor.lastBattery {
+            rec.battery = reading.level
+            rec.batteryAt = reading.at
+        }
         recording = rec
         phase = .review
         cancelAlert(Self.startAlertID)
         persist()
+        warnIfBatteryLow(rec)
+    }
+
+    /// Below this at the end of a workout, the strap wants charging before the next one.
+    static let lowBattery = 60
+
+    private func warnIfBatteryLow(_ rec: Recording) {
+        guard let level = rec.battery, level < Self.lowBattery else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "Charge your strap"
+        content.body = "\(rec.strap?.name ?? "The heart-rate strap") was at \(level)% at the end of this workout."
+        content.sound = .default
+        schedule("strap-battery", content, after: 1)
     }
 
     /// An End tapped by mistake: carry on, the gap included.
@@ -379,7 +399,9 @@ final class WorkoutRecorder: ObservableObject {
                 let chunk = Array(samples[i..<min(i + 500, samples.count)])
                 try await step { builder.add(chunk, completion: $0) }
             }
-            try await step { builder.addMetadata([HKMetadataKeyIndoorWorkout: true], completion: $0) }
+            var metadata: [String: Any] = [HKMetadataKeyIndoorWorkout: true]
+            if let level = rec.battery { metadata["WorkoutSyncStrapBattery"] = level }
+            try await step { builder.addMetadata(metadata, completion: $0) }
             try await step { builder.endCollection(withEnd: end, completion: $0) }
             return try await withCheckedThrowingContinuation { (c: CheckedContinuation<HKWorkout, Error>) in
                 builder.finishWorkout { workout, error in
