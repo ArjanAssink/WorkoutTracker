@@ -108,8 +108,9 @@ final class WorkoutRecorder: ObservableObject {
         self.sync = sync
         activity = UserDefaults.standard.string(forKey: Self.activityKey).flatMap(RecordedActivity.init) ?? .bjj
         monitor.onReading = { [weak self] date, bpm in self?.add(date, bpm) }
+        monitor.onConnect = { [weak self] name in self?.strapConnected(name) }
         restore()
-        if phase == .recording { monitor.activate() }
+        if phase == .recording { monitor.activate() } else { monitor.standby() }
         // Locking the phone is the usual way a session continues; write before iOS may evict.
         backgroundWatch = NotificationCenter.default.addObserver(
             forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
@@ -127,13 +128,43 @@ final class WorkoutRecorder: ObservableObject {
         if phase == .idle { startTime = Self.nextHalfHour() }
         monitor.activate()
         screenShown = true
+        requestNotifications()
         Task { await requestWriteAccess() }
     }
 
     /// Closing the screen while idle lets go of the strap.
     func close() {
         screenShown = false
-        if phase == .idle { monitor.deactivate() }
+        // The strap stays connected (closing must not make it pop straight back up); the
+        // next switch-on is a new connection and opens the screen again.
+        monitor.stopScan()
+    }
+
+    /// Set when the strap connected with the app in the background; the screen opens the
+    /// next time the app comes to the front (or the notification is tapped).
+    private var openWhenActive = false
+
+    /// The strap was switched on: open the record screen, or, from the background, say so in
+    /// a notification and open it when the app comes up. Not mid-recording (a reconnect).
+    private func strapConnected(_ name: String) {
+        guard phase == .idle, !screenShown else { return }
+        if UIApplication.shared.applicationState != .background {
+            open()
+        } else {
+            openWhenActive = true
+            let content = UNMutableNotificationContent()
+            content.title = "\(name) connected"
+            content.body = "Tap to record a workout."
+            schedule("strap-connected", content, after: 1)
+        }
+    }
+
+    /// From the app's foreground hook.
+    func becameActive() {
+        guard openWhenActive else { return }
+        openWhenActive = false
+        cancelAlert("strap-connected")
+        if phase == .idle, !screenShown, case .connected = monitor.status { open() }
     }
 
     func start() {

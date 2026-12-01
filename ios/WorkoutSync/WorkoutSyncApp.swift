@@ -37,6 +37,8 @@ struct WorkoutSyncApp: App {
         .onChange(of: scenePhase) { _, phase in
             // Catches up on anything a locked-phone background wake could not read.
             if phase == .active {
+                // The strap was switched on while the app was in the background.
+                recorder.becameActive()
                 Task {
                     await sync.authorize()
                     await sync.sync(trigger: "On open")

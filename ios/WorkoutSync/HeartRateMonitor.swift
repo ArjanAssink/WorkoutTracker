@@ -17,8 +17,8 @@ struct StrapInfo: Codable, Equatable {
 /// - The chosen strap is remembered; while the monitor is active it reconnects on its own
 ///   whenever the strap comes back in range. A pending `connect` has no timeout and keeps
 ///   working in the background, which is what carries a recording through a dropout.
-/// - Only connected while active (the record screen is open, or a recording runs), so the
-///   strap's battery is not drained by an idle connection.
+/// - Kept in standby from launch: a pending connection costs nothing until the strap is
+///   switched on, and then it connects and the recorder pops up.
 /// - Background: `bluetooth-central` mode keeps notifications arriving with the phone locked;
 ///   state restoration lets iOS relaunch the app for the strap if it was evicted mid-session
 ///   (not after a swipe-away — iOS treats that as "stop").
@@ -51,6 +51,8 @@ final class HeartRateMonitor: NSObject, ObservableObject {
 
     /// Every usable reading, with the time it arrived.
     var onReading: ((Date, Int) -> Void)?
+    /// The remembered strap just connected — switched on, or back in range.
+    var onConnect: ((String) -> Void)?
 
     private static let heartRateService = CBUUID(string: "180D")
     private static let measurement = CBUUID(string: "2A37")
@@ -113,13 +115,12 @@ final class HeartRateMonitor: NSObject, ObservableObject {
     }
 
     /// Drops the connection so the strap is not kept busy between workouts.
-    func deactivate() {
-        active = false
-        stopScan()
-        if let peripheral { central?.cancelPeripheralConnection(peripheral) }
-        bpm = nil
-        contact = nil
-        status = .inactive
+    /// Standby, from launch: a pending connection to the remembered strap, so switching the
+    /// strap on connects it (in the background too) and the record screen can come up. Only
+    /// when Bluetooth was allowed before, so launch never shows the permission prompt.
+    func standby() {
+        guard hasSavedStrap, CBCentralManager.authorization == .allowedAlways else { return }
+        activate()
     }
 
     func scan() {
@@ -286,6 +287,7 @@ extension HeartRateMonitor: CBCentralManagerDelegate {
                 UserDefaults.standard.set(displayName(p), forKey: Self.savedNameKey)
             }
             p.discoverServices([Self.heartRateService, Self.batteryService, Self.deviceInfo])
+            onConnect?(displayName(p))
         }
     }
 

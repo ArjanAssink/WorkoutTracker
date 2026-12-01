@@ -173,8 +173,8 @@ time. Recording here puts both on one workout, saved to Health by the app itself
 - **Strap** (`HeartRateMonitor.swift`): CoreBluetooth, the standard Heart Rate service (0x180D),
   so any strap works — OH1, H10, TICKR. Battery and device-info services are read when present.
   The chosen strap is remembered; a dropout waits on a pending `connect` (no timeout, works in the
-  background), so the strap rejoins by itself. Connected only while the record screen is open or a
-  recording runs. Readings with "no skin contact" or outside 25–240 bpm are dropped
+  background), so the strap rejoins by itself. Kept in standby from launch (see "Pops up" below).
+  Readings with "no skin contact" or outside 25–240 bpm are dropped
   (`HeartRateMeasurement.swift`).
 - **Locked phone**: `UIBackgroundModes: bluetooth-central` (`ios/WorkoutSync/Info.plist`, merged
   with the generated keys; no entitlement, so the free team should be fine — *inferred*). Bluetooth
@@ -202,6 +202,12 @@ time. Recording here puts both on one workout, saved to Health by the app itself
   used, and shows it as "not in range" when the search doesn't find it. The device (name,
   manufacturer, model, firmware, local identifier) is saved on every sample in Health; the sync
   does not send it to the server.
+- **Pops up when the strap is switched on** (2026-12-01): from launch the monitor keeps a pending
+  connection to the remembered strap (only if Bluetooth was allowed before — no prompt at launch).
+  A new connection while idle opens the record screen; from the background it posts "Polar OH1 …
+  connected — tap to record" and opens the screen when the app comes up. Closing the screen keeps
+  the connection, so it doesn't pop straight back; the next switch-on does. *Inferred:* the pending
+  connect wakes a suspended app (bluetooth-central); not after a swipe-away.
 - No active energy: the app has no calorie model. The backend scores by heart rate, so nothing is lost there.
 - UI: a heart button over the dashboard (bottom right) opens it; while a recording runs or waits for
   Save, a bar there shows activity, time and bpm. Also from the sync screen.
