@@ -226,7 +226,8 @@ const THIS_YEAR = new Date().getFullYear();
 const rowDay = (iso) => fmtDate(iso, Number(iso.slice(0, 4)) === THIS_YEAR ? undefined : { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 const monthYear = (iso) => fmtDate(iso, { month: "short", year: "numeric" });
 const kg = (v) => (v === "bw" ? "BW" : v === undefined ? "" : `${Math.round(v * 100) / 100}`);
-const setText = (s) => (s.kg === undefined ? `${s.reps}` : `${kg(s.kg)} × ${s.reps}`);
+// The load carries its unit so "5 kg × 20" can never be read as five reps of twenty; BW stands alone.
+const setText = (s) => (s.kg === undefined ? `${s.reps}` : `${kg(s.kg)}${s.kg === "bw" ? "" : " kg"} × ${s.reps}`);
 const tonnes = (v) => (v >= 10000 ? `${(v / 1000).toFixed(0)} t` : v >= 1000 ? `${(v / 1000).toFixed(1)} t` : `${Math.round(v)} kg`);
 function formatDuration(seconds) { const total = Math.round(seconds / 60), h = Math.floor(total / 60), m = total % 60; return h === 0 ? `${m} min` : `${h}h ${String(m).padStart(2, "0")}`; }
 const isoToday = () => new Date().toISOString().slice(0, 10);
@@ -329,7 +330,7 @@ function renderChips() {
 
 /* ---- the list ---- */
 function topLine(s) {
-  // The main lifts' top sets, as the session is remembered: "Squat 100 × 5 · Bench 80 × 6".
+  // The main lifts' top sets, as the session is remembered: "Squat 100 kg × 5 · Bench 80 kg × 6".
   const main = s.exercises.filter((e) => MAIN.has(e.lift.family) && e.top);
   const pick = (main.length ? main : s.exercises.filter((e) => e.top)).slice(0, 3);
   const span = el("span", { class: "summary" });
@@ -491,9 +492,9 @@ function renderDetail(s) {
   });
   wrap.append(ol);
   wrap.append(el("div", { class: "legend-line" },
-    el("span", { class: "set top", text: "100 × 5" }), "top set — the highest estimated 1RM",
-    el("span", { class: "set assumed", text: "100 × 5" }), "prescribed, not written",
-    el("span", { class: "set sub" }, "40 × 5", el("sup", { text: "rp" })), "rest-pause / myo",
+    el("span", { class: "set top", text: "100 kg × 5" }), "top set — the highest estimated 1RM",
+    el("span", { class: "set assumed", text: "100 kg × 5" }), "prescribed, not written",
+    el("span", { class: "set sub" }, "40 kg × 5", el("sup", { text: "rp" })), "rest-pause / myo",
     el("span", { text: "▲ ▼ the top set's e1RM against the previous session of the same name" })));
   if (s.sourceFile) wrap.append(el("div", { class: "sess-foot", text: `From ${s.sourceFile} — hover an exercise for its cells.` }));
   return wrap;
