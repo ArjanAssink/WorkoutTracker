@@ -48,27 +48,40 @@ export interface ExerciseEntry {
    * by a box drawn around the result cells of the exercises done together.
    */
   superset?: string;
+  /** 2, 3, …: the same exercise done again later in the same session (rear delts at both ends). */
+  repeat?: number;
 }
 
-interface Grid {
+export interface Grid {
   row: number;
   label: string;
   L: number;
   W: number;
   T: number | undefined;
   Z: number;
-  date: string;
+  /** Undefined when the header's date could not be read: the grid still ends the one above. */
+  date: string | undefined;
+  /** The header's date cell as written, for naming one that could not be read. */
+  dateText?: string;
   /** Where the header's date was written, e.g. `C140`. */
   dateCell: string | undefined;
 }
 
 const text = (c: Cell | undefined): string => (c === null || c === undefined ? "" : typeof c === "number" ? String(c) : String(c)).trim();
-const DATE = /(\d{2})\/(\d{2})\/(\d{4})/;
+// A stray space inside a date (`08/1 1/2025`) is a typo, not a different date.
+const DATE = /(\d\s*\d)\s*\/\s*(\d\s*\d)\s*\/\s*(\d\s*\d\s*\d\s*\d)/;
+/** Header text that looks like a date at all, readable or not. */
+const DATE_LIKE = /\d\s*\/\s*\d/;
+
+/** A cell Excel styled as a date arrives already as `YYYY-MM-DD` (see xlsx.ts). */
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
 function isoDate(raw: string): string | undefined {
+  if (ISO.test(raw)) return Number.isNaN(Date.parse(`${raw}T00:00:00Z`)) ? undefined : raw;
   const m = DATE.exec(raw);
   if (!m) return undefined;
-  const iso = `${m[3]}-${m[2]}-${m[1]}`;
+  const [d, mo, y] = [m[1]!, m[2]!, m[3]!].map((x) => x.replace(/\s+/g, ""));
+  const iso = `${y}-${mo}-${d}`;
   return Number.isNaN(Date.parse(`${iso}T00:00:00Z`)) ? undefined : iso;
 }
 
@@ -83,10 +96,13 @@ export function findGrids(rows: Cell[][]): Grid[] {
       const cols = new Map<string, number>();
       for (let k = L; k < Math.min(r.length, L + 14); k++) { const t = text(r[k]).toLowerCase(); if (t && !cols.has(t)) cols.set(t, k); }
       const Z = cols.get("sets");
-      const dateAt = r.slice(L, L + 14).findIndex((c) => DATE.test(text(c)));
+      if (Z === undefined) return;
+      // A header whose date cannot be read still starts a new grid: otherwise its rows would
+      // be filed under the session above it. Its rows are skipped and the import names it.
+      const dateAt = r.slice(L, L + 14).findIndex((c) => DATE_LIKE.test(text(c)) || ISO.test(text(c)));
       const date = dateAt >= 0 ? isoDate(text(r[L + dateAt])) : undefined;
-      if (Z === undefined || !date) return;
-      grids.push({ row: i, label: text(r[L]), L, W, T: cols.get("rep target"), Z, date, dateCell: cellRef(i, L + dateAt) });
+      grids.push({ row: i, label: text(r[L]), L, W, T: cols.get("rep target"), Z, date,
+        ...(dateAt >= 0 ? { dateText: text(r[L + dateAt]) } : {}), dateCell: dateAt >= 0 ? cellRef(i, L + dateAt) : undefined });
     });
   });
   return grids;
@@ -190,7 +206,7 @@ export function parseBlockLog(rows: Cell[][], borders?: ReadonlyMap<string, Cell
       const name = text(r[L]);
       if (!name) continue;
       const grid = [...list].reverse().find((g) => g.row < i);
-      if (!grid) continue;
+      if (!grid?.date) continue;
       // Another grid may have started in this column since; the latest header above wins,
       // which is what the reverse find gives us.
       const kgText = text(r[grid.W]);
@@ -218,6 +234,14 @@ export function parseBlockLog(rows: Cell[][], borders?: ReadonlyMap<string, Cell
   });
   // A box holding two or more exercises is a superset; letter them in session order.
   for (const list of perGrid.values()) {
+    // The same exercise twice in one session is two rows, not a clash: number the later ones.
+    const seen = new Map<string, number>();
+    for (const e of list) {
+      const k = `${e.lift.slug}|${entrySlug(e.exercise)}`;
+      const n = (seen.get(k) ?? 0) + 1;
+      seen.set(k, n);
+      if (n > 1) e.repeat = n;
+    }
     const sizes = new Map<number, number>();
     for (const e of list) { const g = boxOf.get(e); if (g !== undefined) sizes.set(g, (sizes.get(g) ?? 0) + 1); }
     const letters = new Map<number, string>();
@@ -230,6 +254,8 @@ export function parseBlockLog(rows: Cell[][], borders?: ReadonlyMap<string, Cell
   }
   return entries.sort((a, b) => a.date.localeCompare(b.date));
 }
+
+const entrySlug = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
 /** Two rows the importer would store under one key (date, lift, exercise), and the one kept. */
 export interface KeyConflict {
@@ -247,11 +273,10 @@ export interface KeyConflict {
  * the later one, as before. Every collision is returned so the import can name the cells.
  */
 export function dedupeEntries(entries: readonly ExerciseEntry[]): { entries: ExerciseEntry[]; conflicts: KeyConflict[] } {
-  const slug = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   const best = new Map<string, ExerciseEntry>();
   const conflicts: KeyConflict[] = [];
   for (const e of entries) {
-    const key = `${e.date}|${e.lift.slug}|${slug(e.exercise)}`;
+    const key = `${e.date}|${e.lift.slug}|${entrySlug(e.exercise)}${e.repeat ? `|${e.repeat}` : ""}`;
     const prev = best.get(key);
     if (!prev) { best.set(key, e); continue; }
     const keep = e.sets.length >= prev.sets.length ? e : prev, drop = keep === e ? prev : e;

@@ -150,6 +150,39 @@ describe("dedupeEntries — two grids under one date", () => {
   });
 });
 
+describe("dates with a typo, and an exercise done twice", () => {
+  const sheet: Cell[][] = [
+    ["Session A", "weight", "sets", "02/11/2025 - 10:00"],
+    ["Bench press", 60, 3, "8,8,8"],
+    [],
+    // A stray space in the date: still 8 Nov, never filed under the grid above.
+    ["Session B", "weight", "sets", "08/1 1/2025 - 11:28"],
+    ["Rear delt fly", 5, 1, "25"],
+    ["Bench press", 62.5, 3, "8,8,7"],
+    ["Rear delt fly", 5, 1, "20"],
+    [],
+    ["Session C", "weight", "sets", "15/1?/2025"],
+    ["Squat", 80, 3, "5,5,5"],
+    // A cell Excel styled as a date comes out of the reader as ISO.
+    ["Session D", "weight", "sets", null, "2025-11-20"],
+    ["Dips", 0, 3, "8,6,6"],
+  ];
+  it("reads a date with a space in it", () => {
+    expect(findGrids(sheet).map((g) => g.date)).toEqual(["2025-11-02", "2025-11-08", undefined, "2025-11-20"]);
+  });
+  it("ends the grid above at a header whose date cannot be read, and skips its rows", () => {
+    const entries = parseBlockLog(sheet);
+    expect(entries.map((e) => [e.date, e.exercise])).toEqual([
+      ["2025-11-02", "Bench press"], ["2025-11-08", "Rear delt fly"], ["2025-11-08", "Bench press"], ["2025-11-08", "Rear delt fly"], ["2025-11-20", "Dips"],
+    ]);
+  });
+  it("keeps both rows of an exercise done twice in one session", () => {
+    const { entries, conflicts } = dedupeEntries(parseBlockLog(sheet));
+    expect(conflicts).toEqual([]);
+    expect(entries.filter((e) => e.exercise === "Rear delt fly").map((e) => [e.repeat, e.sets[0]?.reps])).toEqual([[undefined, 25], [2, 20]]);
+  });
+});
+
 describe("the real weekly log", () => {
   const path = `${process.env["WORKOUT_SAMPLES_DIR"] ?? ""}/block2025.xlsx`; // personal; see strength.test.ts
   it("yields the bench and pull-up progression on distinct dates with real weights", () => {

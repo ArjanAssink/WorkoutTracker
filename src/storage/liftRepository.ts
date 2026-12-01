@@ -7,7 +7,7 @@ import type { Lift, LiftFamily } from "../domain/strength.js";
  *   me|pr                 a dated top set — RowKey `<date>|<lift>`
  *   me|repmax             the rep-max board — RowKey `<lift>|<reps>` (one current best each)
  *   me|tm|<program>       a training max per week of a block — RowKey `<date>|<lift>`
- *   me|set                every logged exercise row of the weekly log — RowKey `<date>|<lift>|<exercise>`
+ *   me|set                every logged exercise row of the weekly log — RowKey `<date>|<lift>|<exercise>[|<repeat>]`
  *
  * Each kind is a few hundred rows at most, so a kind is one partition scan.
  */
@@ -79,6 +79,8 @@ export interface SetRecord extends Provenance {
   rir?: number;
   /** The superset ("A", "B", …) the exercise was done in, from the box drawn in the log. */
   superset?: string;
+  /** 2, 3, …: the same exercise again later in the session; part of the key, so both are kept. */
+  repeat?: number;
   /** JSON-encoded `LoggedSet[]` — Table Storage has no array type. */
   sets: string;
   notes?: string;
@@ -115,7 +117,7 @@ export class LiftRepository {
       case "pr": return { partitionKey: `${this.userId}|pr`, rowKey: `${r.date}|${r.lift}` };
       case "repmax": return { partitionKey: `${this.userId}|repmax`, rowKey: `${r.lift}|${String(r.reps).padStart(2, "0")}` };
       case "tm": return { partitionKey: `${this.userId}|tm|${slugify(r.program)}`, rowKey: `${r.date}|${r.lift}` };
-      case "set": return { partitionKey: `${this.userId}|set`, rowKey: `${r.date}|${r.lift}|${slugify(r.exercise)}` };
+      case "set": return { partitionKey: `${this.userId}|set`, rowKey: `${r.date}|${r.lift}|${slugify(r.exercise)}${r.repeat ? `|${r.repeat}` : ""}` };
     }
   }
 

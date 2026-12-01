@@ -15,9 +15,9 @@ import { basename, extname } from "node:path";
 import { parseArgs } from "node:util";
 import process from "node:process";
 import { loadTableTarget } from "../src/config/index.js";
-import { dedupeEntries, parseBlockLog, type ExerciseEntry } from "../src/ingest/blockLog.js";
+import { dedupeEntries, findGrids, parseBlockLog, type ExerciseEntry } from "../src/ingest/blockLog.js";
 import { exerciseVariant } from "../src/domain/strength.js";
-import { readBorders, readWorkbook, sheetRef } from "../src/ingest/xlsx.js";
+import { cellRef, readBorders, readWorkbook, sheetRef } from "../src/ingest/xlsx.js";
 import { LiftRepository, type Provenance, type SetRecord } from "../src/storage/liftRepository.js";
 
 /** `sourceFile` + `sourceCells` for a record read from `cells` ("G12 result") of one sheet. */
@@ -41,6 +41,7 @@ export function toSetRecords(
     ...(e.rowKg !== undefined ? { rowKg: e.rowKg } : {}),
     ...(e.rir !== undefined ? { rir: e.rir } : {}),
     ...(e.superset ? { superset: e.superset } : {}),
+    ...(e.repeat ? { repeat: e.repeat } : {}),
     sets: JSON.stringify(e.sets),
     ...(e.notes ? { notes: e.notes } : {}),
     ...provenance(origin.file, e.sheet ?? origin.sheet, e.cells),
@@ -79,6 +80,11 @@ async function main(): Promise<void> {
   for (const e of entries) perLift.set(e.lift.label, (perLift.get(e.lift.label) ?? 0) + 1);
   for (const [label, n] of [...perLift].sort((a, b) => b[1] - a[1])) console.log(`  ${String(n).padStart(3)}  ${label}`);
   for (const e of entries.filter((x) => x.sets.length === 0 && x.rowKg)) console.log(`  unparsed: ${e.date} ${e.exercise} — reps cell empty or unreadable`);
+  const unread = findGrids(rows).filter((g) => !g.date);
+  if (unread.length) {
+    console.log(`\nGrids whose date could not be read (their rows are skipped): ${unread.length}`);
+    for (const g of unread) console.log(`  ${g.label} at ${g.dateCell ?? cellRef(g.row, g.L)}: ${JSON.stringify(g.dateText ?? "no date")}`);
+  }
   if (conflicts.length) {
     const where = (e: ExerciseEntry) => e.cells?.find((c) => c.endsWith(" result"))?.replace(" result", "") ?? "?";
     console.log(`\nSame date, lift and exercise twice: ${conflicts.length} rows — a grid's date repeats another's`);
