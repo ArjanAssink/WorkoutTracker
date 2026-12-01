@@ -44,6 +44,7 @@ All but `/api/health` require the shared secret in an `x-api-key` header
 | `GET`  | `/api/strength`  | The Strength page: PRs over time, rep-max board, block tracker. `?lift=<slug>` opens on one lift. |
 | `GET`  | `/api/log`       | The lifting log: every logged session, filterable by range, program, session name and lift; open one for every exercise, set and note. `?session=<date>&lift=<slug>` opens a session with that lift marked. See "The lifting log". |
 | `GET`  | `/api/lifts/evaluation?session=<id>` | One session against everything before it: per exercise the last time and the 6-month, 12-month and all-time bests at the same weight, a rating, standouts, and duration / heart rate / recovery read into a diagnosis. Without `session`, the latest. See "Evaluating a session". |
+| `GET`  | `/api/lifts/ratings` | Every session's one-word rating against its previous year (`{ ratings: { <id>: { key, label, score, percentile, against } } }`), for the lifting log's list. |
 | `GET`  | `/api/lifts/sessions` | Every logged session with its exercises and sets, newest first (`?from=&to=&program=&title=&lift=` narrow it), plus the watch's strength recordings on those days. `?index=1`: only `{ id, date, program, title }` each. |
 | `GET`  | `/api/recovery`  | The Recovery page: sleep, resting HR and HRV against training load. |
 | `GET`  | `/api/map`       | The Routes page: every GPS track, home as the hero and each place away as a card. |
@@ -618,9 +619,17 @@ everything logged before it.
 - **Outcome per lift**, against last time: up, held, down, or a record when it beats every
   earlier set of a window at that weight (and no heavier set had as many reps), beats the
   window's best 1RM, or is the heaviest yet.
+- **The other way round.** Each window also names the heaviest weight done for at least
+  today's reps when it beats today's ("100 × 5 today; 115 × 5 in July"), shown as ▲ in red.
 - **Rating** is performance only: the mean of the per-lift scores (record +2, up +1, held 0,
-  down −1, down by 15% or more −2; first times left out), banded Excellent ≥0.9, Good ≥0.35,
-  On par, Below par >−0.9, Poor.
+  down −1, down by 15% or more −2; first times left out). Only a 12-month or all-time record
+  scores as one; a 6-month best is named but scores as up. The **word** places that score among
+  your sessions of the year before (at least 20 of them): top 15% Excellent, next 25% Good,
+  middle 30% Average, next 20% Below average, bottom 10% Poor — a program that sets records
+  every week would otherwise make every session excellent. With fewer than 20 earlier
+  sessions it is read from the score itself (≥0.9, ≥0.35, >−0.35, >−0.9). The lifting log
+  shows the word for every session in its list (`GET /api/lifts/ratings`, one request, every
+  session scored from one shared history); the diagnosis reads the same band.
 - **Context is kept apart** and read by rules (`diagnose`), never blended into the rating:
   the watch's duration and average heart rate against the median of the last six recordings
   of the same session name (else of the last 90 days), and that morning's recovery band from

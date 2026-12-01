@@ -32,7 +32,7 @@ import { composeWeeklySummary } from "../src/domain/weeklySummary.js";
 import { composeCheckIn } from "../src/domain/milestones.js";
 import { repMaxesByVariant, repMaxesFromSets, type LiftFamily } from "../src/domain/strength.js";
 import { buildSessions, filterSessions, parseSessionFilter, recordingsByDay, sessionIndex, type SetRow } from "../src/domain/liftSessions.js";
-import { evaluateSession } from "../src/domain/sessionEvaluation.js";
+import { evaluateSession, priorScoresFor, ratingsFor, sessionScores } from "../src/domain/sessionEvaluation.js";
 import { advanceReadMarker, NOTIFICATION_ID, notificationId, presentNotification, titleOf, unreadCount, NOTIFICATION_LINKS, type AppNotification, type NotificationKind } from "../src/domain/notifications.js";
 
 // Preview labels are deliberately temporary; the Function API persists real labels.
@@ -452,13 +452,15 @@ createServer(async (request, response) => {
     const byDay = recordingsByDay(ALL.map((w) => ({ id: w.id, startedAt: w.startedAt, activityType: w.activityType, durationSeconds: w.durationSeconds, ...(w.averageHeartRate ? { averageHeartRate: w.averageHeartRate } : {}), effort: Math.round(w.effort) })), "Europe/Amsterdam");
     return json(200, { sessions, recordings: Object.fromEntries([...byDay].filter(([d]) => dates.has(d))), timeZone: "Europe/Amsterdam" });
   }
+  if (url.pathname === "/api/lifts/ratings") return json(200, { ratings: ratingsFor(buildSessions(SET_ROWS)) });
   if (url.pathname === "/api/lifts/evaluation") {
     // The real evaluation over the invented sessions; no recovery rows in the preview.
     const sessions = buildSessions(SET_ROWS), id = url.searchParams.get("session");
     const session = id ? sessions.find((s) => s.id === id) : sessions[0];
     if (!session) return json(404, { error: `No lifting session ${id}` });
     const recordings = Object.fromEntries(recordingsByDay(ALL.map((w) => ({ id: w.id, startedAt: w.startedAt, activityType: w.activityType, durationSeconds: w.durationSeconds, ...(w.averageHeartRate ? { averageHeartRate: w.averageHeartRate } : {}), effort: Math.round(w.effort) })), "Europe/Amsterdam"));
-    return json(200, { ...evaluateSession({ session, sessions, recordings }), recording: recordings[session.date]?.[0] ?? null, timeZone: "Europe/Amsterdam" });
+    const priorScores = priorScoresFor(sessionScores(sessions), session.date);
+    return json(200, { ...evaluateSession({ session, sessions, recordings, priorScores }), recording: recordings[session.date]?.[0] ?? null, timeZone: "Europe/Amsterdam" });
   }
   if (url.pathname === "/api/workouts/tags") return json(200, { tags: Object.fromEntries(tags) });
   if (url.pathname === "/api/workouts") {

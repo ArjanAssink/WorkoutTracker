@@ -60,6 +60,12 @@ export interface WindowComparison {
   totalDelta?: number;
   /** When today's weight was never used in the window: the closest weight, and what it predicts. */
   nearest?: WhenSet & { expectedReps?: number };
+  /**
+   * The other way round: the heaviest weight done for at least today's best reps, when it is
+   * heavier than today's — "100 × 5 today, but 105 × 5 in March". Absent when nothing heavier
+   * was done for as many reps, and for lifts where the number is not load (assisted).
+   */
+  heavierForReps?: WhenSet & { kgDelta: number };
   heaviestKg?: number;
   /** The best estimated 1RM, from actual sets (no RIR), and today's as a percentage of it. */
   bestE1rm?: WhenSet & { e1rm: number };
@@ -103,11 +109,47 @@ export interface ExerciseEvaluation {
 }
 
 export interface Rating {
-  key: "excellent" | "good" | "on-par" | "below" | "poor";
+  key: "excellent" | "good" | "average" | "below" | "poor";
   label: string;
   /** The mean of the per-lift scores, −2 … +2. */
   score: number;
   counts: Record<Outcome, number>;
+  /**
+   * Where the score sits among the sessions of the 12 months before (0–100), when there were
+   * at least {@link MIN_PRIOR_SESSIONS}; the band is then read from it. Otherwise the band is
+   * read from the score itself.
+   */
+  percentile?: number;
+  /** How many earlier sessions the percentile is against. */
+  against?: number;
+}
+
+/**
+ * Bands against your own sessions, best first: the top 15% are excellent, the next 25% good,
+ * the middle 30% average, the next 20% below average, the bottom 10% poor. A program that
+ * sets records every week would otherwise make every session "excellent".
+ */
+export const RELATIVE_BANDS: ReadonlyArray<[number, Rating["key"]]> = [[85, "excellent"], [60, "good"], [30, "average"], [10, "below"], [0, "poor"]];
+export const RATING_LABELS: Record<Rating["key"], string> = { excellent: "Excellent", good: "Good", average: "Average", below: "Below average", poor: "Poor" };
+export const MIN_PRIOR_SESSIONS = 20;
+export const RATING_WINDOW_DAYS = 365;
+
+/** Percent of `prior` below `score`, ties counting half. */
+export function percentileOf(score: number, prior: readonly number[]): number {
+  let below = 0, equal = 0;
+  for (const p of prior) { if (p < score) below++; else if (p === score) equal++; }
+  return Math.round(((below + equal / 2) / prior.length) * 100);
+}
+
+/** The band for a score: against the earlier sessions when there are enough, else on the score's own scale. */
+export function band(score: number, prior: readonly number[] = []): Pick<Rating, "key" | "label" | "percentile" | "against"> {
+  if (prior.length >= MIN_PRIOR_SESSIONS) {
+    const percentile = percentileOf(score, prior);
+    const key = RELATIVE_BANDS.find(([min]) => percentile >= min)![1];
+    return { key, label: RATING_LABELS[key], percentile, against: prior.length };
+  }
+  const key: Rating["key"] = score >= 0.9 ? "excellent" : score >= 0.35 ? "good" : score > -0.35 ? "average" : score > -0.9 ? "below" : "poor";
+  return { key, label: RATING_LABELS[key] };
 }
 
 export interface Context {
@@ -150,6 +192,10 @@ export interface EvaluationInput {
   recordings?: Readonly<Record<string, readonly SessionRecording[]>>;
   /** That morning's recovery band, from readiness. */
   recovery?: "above" | "usual" | "below";
+  /** Every occurrence of every lift ({@link historyIndex}); built here when absent. */
+  index?: ReadonlyMap<string, readonly Occurrence[]>;
+  /** The scores of the sessions in the 12 months before, for the relative band ({@link sessionScores}). */
+  priorScores?: readonly number[];
 }
 
 const SAME_KG = 0.01;
@@ -237,7 +283,7 @@ function heaviest(sets: readonly PlainSet[]): number {
 
 function compareWindow(
   window: WindowKey, occs: readonly Occurrence[], today: { kg: number; best: number; atWeight: readonly number[]; e1rm?: number },
-  curve: PersonalCurve | undefined, meaningful: boolean,
+  curve: PersonalCurve | undefined, meaningful: boolean, heavierBetter = true,
 ): WindowComparison {
   const out: WindowComparison = { window, times: occs.length };
   if (window === "last" && occs[0]) { out.date = occs[0].date; out.sets = occs[0].sets; }
@@ -245,10 +291,16 @@ function compareWindow(
 
   let bestReps: WhenSet | undefined, bestTotal: { reps: number; sets: number; date: string } | undefined;
   let nearest: WhenSet | undefined, heaviestKg = 0, bestE1: (WhenSet & { e1rm: number }) | undefined;
+  let heavierForReps: WhenSet | undefined;
   for (const o of occs) {
     const theirs: number[] = [];
     for (const s of o.sets) {
       heaviestKg = Math.max(heaviestKg, s.kg);
+      // Heaviest for at least today's reps; among equal weights the most reps.
+      if (heavierBetter && s.reps >= today.best && s.kg > today.kg + SAME_KG
+        && (!heavierForReps || s.kg > heavierForReps.kg + SAME_KG || (Math.abs(s.kg - heavierForReps.kg) < SAME_KG && s.reps > heavierForReps.reps))) {
+        heavierForReps = { ...s, date: o.date, source: o.source };
+      }
       if (Math.abs(s.kg - today.kg) < SAME_KG) {
         theirs.push(s.reps);
         if (!bestReps || s.reps > bestReps.reps) bestReps = { ...s, date: o.date, source: o.source };
@@ -269,6 +321,7 @@ function compareWindow(
     }
   }
   out.heaviestKg = heaviestKg;
+  if (heavierForReps) out.heavierForReps = { ...heavierForReps, kgDelta: Math.round((heavierForReps.kg - today.kg) * 100) / 100 };
   if (bestReps) {
     out.bestReps = bestReps;
     out.repDelta = today.best - bestReps.reps;
@@ -310,10 +363,10 @@ function evaluateExercise(
 
   const within = (days: number | undefined) => (days === undefined ? occs : occs.filter((o) => o.date >= shiftDays(date, -days)));
   const windows: WindowComparison[] = [
-    compareWindow("last", occs.slice(0, 1), today, curve, meaningful),
-    compareWindow("6m", within(WINDOW_DAYS["6m"]), today, curve, meaningful),
-    compareWindow("12m", within(WINDOW_DAYS["12m"]), today, curve, meaningful),
-    compareWindow("all", occs, today, curve, meaningful),
+    compareWindow("last", occs.slice(0, 1), today, curve, meaningful, heavier),
+    compareWindow("6m", within(WINDOW_DAYS["6m"]), today, curve, meaningful, heavier),
+    compareWindow("12m", within(WINDOW_DAYS["12m"]), today, curve, meaningful, heavier),
+    compareWindow("all", occs, today, curve, meaningful, heavier),
   ];
   const last = windows[0]!;
   const notes: string[] = [];
@@ -364,13 +417,16 @@ function evaluateExercise(
     const heavierEver = heavier && w.heaviestKg !== undefined && workingKg > 0 && workingKg > w.heaviestKg + SAME_KG && bestReps >= 1;
     if (beatsReps || beatsE1 || heavierEver) { record = key; break; }
   }
-  if (record && occs.length) outcome = "record";
+  // Only a 12-month or all-time record counts as one: beating the last six months at one weight
+  // is routine when weights move every week. A 6-month best is still named, and scores as up.
+  if (record && occs.length && record !== "6m") outcome = "record";
+  else if (record === "6m" && outcome !== "first") outcome = "up";
   const six = windows[1]!;
   const heavierThanUsual = heavier && workingKg > 0 && six.times > 0 && six.heaviestKg !== undefined && workingKg > six.heaviestKg + SAME_KG;
   if (heavierThanUsual) notes.push(`More weight than anything in the last 6 months (heaviest ${kgText(six.heaviestKg!)}).`);
 
   // --- window lines ----------------------------------------------------------------
-  let said: WhenSet | undefined;
+  let said: WhenSet | undefined, saidHeavier: WhenSet | undefined;
   for (const w of windows.slice(1)) {
     if (!w.times) continue;
     const words = WINDOW_WORDS[w.window as Exclude<WindowKey, "last">];
@@ -378,6 +434,11 @@ function evaluateExercise(
     if (w.bestReps && w.repDelta !== undefined && w.repDelta < 0 && !(said && said.date === w.bestReps.date && said.reps === w.bestReps.reps)) {
       said = w.bestReps;
       notes.push(`Best ${workingKg ? `at ${kgText(workingKg)}` : "without load"} in ${words}: ${w.bestReps.reps} reps (${monthYear(w.bestReps.date)}${w.bestReps.source === "pr-log" ? ", PR log" : ""}) — ${Math.round((bestReps / w.bestReps.reps) * 100)}% of it.`);
+    }
+    const h = w.heavierForReps;
+    if (h && !(saidHeavier && saidHeavier.date === h.date && saidHeavier.kg === h.kg && saidHeavier.reps === h.reps)) {
+      saidHeavier = h;
+      notes.push(`Heavier for ${plural(bestReps, "rep")} or more in ${words}: ${setText(h)} (${monthYear(h.date)}${h.source === "pr-log" ? ", PR log" : ""}) — ${kgText(h.kgDelta)} more than today.`);
     }
     if (w.window === "all" && w.bestE1rm && w.e1rmPct !== undefined && w.e1rmPct < 100) {
       notes.push(`Estimated 1RM ${round1(e1!.e1rm)} kg is ${w.e1rmPct}% of your all-time best (${setText(w.bestE1rm)}, ${monthYear(w.bestE1rm.date)}).`);
@@ -466,15 +527,13 @@ function sessionContext(input: EvaluationInput): Context {
   return ctx;
 }
 
-export function rate(exercises: readonly ExerciseEvaluation[]): Rating | undefined {
+export function rate(exercises: readonly ExerciseEvaluation[], prior: readonly number[] = []): Rating | undefined {
   const counts: Record<Outcome, number> = { record: 0, up: 0, held: 0, down: 0, first: 0 };
   for (const e of exercises) counts[e.outcome]++;
   const compared = exercises.filter((e) => e.outcome !== "first");
   if (!compared.length) return undefined;
   const score = Math.round((compared.reduce((n, e) => n + e.score, 0) / compared.length) * 100) / 100;
-  const [key, label]: [Rating["key"], string] =
-    score >= 0.9 ? ["excellent", "Excellent"] : score >= 0.35 ? ["good", "Good"] : score > -0.35 ? ["on-par", "On par"] : score > -0.9 ? ["below", "Below par"] : ["poor", "Poor"];
-  return { key, label, score, counts };
+  return { ...band(score, prior), score, counts };
 }
 
 /** A session this much shorter than usual counts as short; this many bpm lower, as easy on the heart. */
@@ -495,7 +554,8 @@ export function diagnose(rating: Rating | undefined, ctx: Context): Diagnosis {
   if (ctx.recovery) because.push(`recovery ${ctx.recovery === "usual" ? "about usual" : `${ctx.recovery} your usual`} that morning`);
   const v = (key: string, tone: Diagnosis["tone"], headline: string): Diagnosis => ({ key, tone, headline, because });
   if (!rating) return v("no-history", "neutral", "Nothing earlier to compare with");
-  const down = rating.score <= -0.35, up = rating.score >= 0.35;
+  // Read off the band, so the words agree with the rating beside them (relative when it is).
+  const down = rating.key === "below" || rating.key === "poor", up = rating.key === "good" || rating.key === "excellent";
   if (down && shorter && (hrLower || ctx.heartRateDelta === undefined)) return v("rushed", "caution", "Looks rushed — shorter and easier on the heart than usual, and the numbers dropped");
   if (down && shorter) return v("short", "caution", "Shorter than usual, and the numbers dropped — less rest between sets?");
   if (down && ctx.recovery === "below") return v("off-day", "caution", "Off day — recovery was below your usual that morning");
@@ -510,7 +570,7 @@ export function diagnose(rating: Rating | undefined, ctx: Context): Diagnosis {
 /** The evaluation of one session against everything before it. */
 export function evaluateSession(input: EvaluationInput): SessionEvaluation {
   const { session } = input;
-  const occs = occurrencesBefore(session.date, input.sessions, input.prLog);
+  const occs = input.index ? before(input.index, session.date) : occurrencesBefore(session.date, input.sessions, input.prLog);
   const blocks = sessionBlocks(session);
   const exercises: ExerciseEvaluation[] = [];
   session.exercises.forEach((e, i) => {
@@ -524,7 +584,7 @@ export function evaluateSession(input: EvaluationInput): SessionEvaluation {
     }
     exercises.push(ev);
   });
-  const rating = rate(exercises);
+  const rating = rate(exercises, input.priorScores);
   const context = sessionContext(input);
   const ranked = (pred: (e: ExerciseEvaluation) => boolean, by: (e: ExerciseEvaluation) => number) => exercises.filter(pred).sort((a, b) => by(a) - by(b));
   const recordRank = { all: 0, "12m": 1, "6m": 2 } as const;
@@ -538,4 +598,44 @@ export function evaluateSession(input: EvaluationInput): SessionEvaluation {
     sessionId: session.id, date: session.date, title: session.title, program: session.program,
     ...(rating ? { rating } : {}), diagnosis: diagnose(rating, context), standouts, exercises, context,
   };
+}
+
+/** Every occurrence of every lift, newest first: the history all sessions are judged against. */
+export function historyIndex(sessions: readonly LiftSession[], prLog: EvaluationInput["prLog"] = []): Map<string, Occurrence[]> {
+  return occurrencesBefore("9999-12-31", sessions, prLog);
+}
+
+function before(index: ReadonlyMap<string, readonly Occurrence[]>, date: string): Map<string, Occurrence[]> {
+  const out = new Map<string, Occurrence[]>();
+  for (const [key, list] of index) out.set(key, list.filter((o) => o.date < date));
+  return out;
+}
+
+/** Each session's performance score (the rating's mean), from one shared index. Sessions with nothing to compare are absent. */
+export function sessionScores(
+  sessions: readonly LiftSession[], prLog?: EvaluationInput["prLog"], curves?: EvaluationInput["curves"],
+): Map<string, { date: string; score: number }> {
+  const index = historyIndex(sessions, prLog);
+  const out = new Map<string, { date: string; score: number }>();
+  for (const session of sessions) {
+    const ev = evaluateSession({ session, sessions, index, ...(curves ? { curves } : {}) });
+    if (ev.rating) out.set(session.id, { date: session.date, score: ev.rating.score });
+  }
+  return out;
+}
+
+/** The scores of the sessions in the {@link RATING_WINDOW_DAYS} before `date`. */
+export function priorScoresFor(scores: ReadonlyMap<string, { date: string; score: number }>, date: string): number[] {
+  const from = shiftDays(date, -RATING_WINDOW_DAYS);
+  return [...scores.values()].filter((s) => s.date < date && s.date >= from).map((s) => s.score);
+}
+
+/** Every session's rating against its own previous year — the lifting log's column. */
+export function ratingsFor(
+  sessions: readonly LiftSession[], prLog?: EvaluationInput["prLog"], curves?: EvaluationInput["curves"],
+): Record<string, Pick<Rating, "key" | "label" | "score" | "percentile" | "against">> {
+  const scores = sessionScores(sessions, prLog, curves);
+  const out: Record<string, Pick<Rating, "key" | "label" | "score" | "percentile" | "against">> = {};
+  for (const [id, s] of scores) out[id] = { ...band(s.score, priorScoresFor(scores, s.date)), score: s.score };
+  return out;
 }

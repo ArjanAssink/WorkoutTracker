@@ -51,7 +51,7 @@
 .ls .rating b { font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
 .ls .rating .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; background: var(--text-muted); align-self: center; }
 .ls .rating[data-r="excellent"] .dot, .ls .rating[data-r="good"] .dot { background: var(--status-good); }
-.ls .rating[data-r="on-par"] .dot { background: var(--axis); }
+.ls .rating[data-r="average"] .dot { background: var(--axis); }
 .ls .rating[data-r="below"] .dot { background: var(--status-warn); } .ls .rating[data-r="poor"] .dot { background: var(--status-bad); }
 .ls .counts { font-size: 12px; color: var(--text-secondary); } .ls .counts b { font-weight: 600; color: var(--text-primary); font-variant-numeric: tabular-nums; }
 .ls .diag { margin: 10px 0 0; padding: 8px 10px; border-left: 3px solid var(--axis); font-size: 13px; }
@@ -76,6 +76,7 @@
 .ls .tag[data-o="down"] { color: var(--status-bad); border-color: currentColor; }
 .ls .tag[data-o="held"], .ls .tag[data-o="first"] { color: var(--text-secondary); }
 .ls .eval .narrow { display: none; }
+.ls .eval td.w .heavier { display: block; margin-top: 4px; color: var(--status-bad); }
 .ls .blocks { font-size: 12px; color: var(--text-secondary); display: flex; flex-direction: column; gap: 2px; }
 .ls .blocks .t { font-variant-numeric: tabular-nums; color: var(--text-primary); display: inline-block; min-width: 8.5em; }
 .ls .eval-foot { margin-top: 10px; font-size: 12px; color: var(--text-muted); }
@@ -233,12 +234,15 @@
   const OUTCOME = { record: "Record", up: "Up", held: "Held", down: "Down", first: "First time" };
   const WINDOW = { "6m": "6 months", "12m": "12 months", all: "all time" };
   function outcomeTag(e) {
-    const text = e.outcome === "record" ? (e.record === "all" ? "All-time record" : `Best in ${WINDOW[e.record]}`) : OUTCOME[e.outcome];
+    const text = e.record ? (e.record === "all" ? "All-time record" : `Best in ${WINDOW[e.record]}`) : OUTCOME[e.outcome];
     return el("span", { class: "tag", "data-o": e.outcome, text });
   }
   function rating(ev) {
     if (!ev.rating) return el("span", { class: "rating", "data-r": "none" }, el("b", { text: "No rating" }));
-    return el("span", { class: "rating", "data-r": ev.rating.key, title: `Mean of the per-lift outcomes: ${ev.rating.score} on a −2 … +2 scale` }, el("span", { class: "dot", "aria-hidden": "true" }), el("b", { text: ev.rating.label }));
+    const r = ev.rating;
+    const how = r.percentile !== undefined ? `Better than ${r.percentile}% of your ${r.against} sessions in the year before` : "Too few earlier sessions to compare with: read from the score itself";
+    return el("span", { class: "rating", "data-r": r.key, title: `${how}. Score ${r.score} on a −2 … +2 scale (the mean of the per-lift outcomes).` }, el("span", { class: "dot", "aria-hidden": "true" }), el("b", { text: r.label }),
+      r.percentile !== undefined ? el("span", { class: "counts", text: `better than ${r.percentile}% of the year before` }) : null);
   }
   function counts(ev) {
     const c = ev.rating?.counts; if (!c) return null;
@@ -254,13 +258,20 @@
 
   /* A window's cell: the best at today's weight with its date and the gap, or the nearest weight and what it predicts. */
   const SHORT = { "6m": "6 m", "12m": "12 m" };
+  /* The other way round: a heavier weight done for at least today's reps. */
+  function heavierLine(td, w) {
+    const h = w.heavierForReps; if (!h) return;
+    td.append(el("span", { class: "heavier", title: `Heavier than today (+${kg(h.kgDelta)} kg) for at least as many reps`, text: `▲ ${plainText(h)}` }));
+    td.append(el("small", { text: `heavier · ${monthYear(h.date)}` }));
+  }
   const bestOf = (w) => w.bestReps ?? w.nearest;
   function windowCell(e, w, narrower) {
     const td = el("td", { class: `w${w.window === "12m" ? " opt" : ""}` });
     if (!w.times) { td.append(el("span", { class: "k", text: "—" })); return td; }
     // A wider window whose best is the narrower one's says nothing new.
     const a = bestOf(w), b = narrower && bestOf(narrower);
-    if (a && b && a.date === b.date && a.kg === b.kg && a.reps === b.reps) { td.append(el("span", { class: "k", text: `same as ${SHORT[narrower.window]}` })); return td; }
+    const same = (x, y) => (!x && !y) || (x && y && x.date === y.date && x.kg === y.kg && x.reps === y.reps);
+    if (a && b && same(a, b) && same(w.heavierForReps, narrower.heavierForReps)) { td.append(el("span", { class: "k", text: `same as ${SHORT[narrower.window]}` })); return td; }
     if (w.window === "last") {
       const atWeight = (w.sets ?? []).filter((s) => Math.abs(s.kg - e.workingKg) < 0.01);
       const shown = atWeight.length ? atWeight : w.sets ?? [];
@@ -269,6 +280,7 @@
       if (delta !== undefined) td.append(" ", el("span", { class: delta > 0 ? "up" : delta < 0 ? "down" : "k", text: signed(delta) }));
       if (w.nearest?.expectedReps !== undefined) td.append(el("small", { text: `≈${Math.round(w.nearest.expectedReps)} expected at ${kg(e.workingKg)}` }));
       td.append(el("small", { text: fmtDate(w.date, { day: "numeric", month: "short", year: "numeric" }) }));
+      heavierLine(td, w);
       return td;
     }
     if (w.bestReps) {
@@ -279,6 +291,7 @@
       td.append(el("small", { text: `nearest weight · ${monthYear(w.nearest.date)}` }));
       if (w.nearest.expectedReps !== undefined) td.append(el("small", { text: `≈${Math.round(w.nearest.expectedReps)} expected at ${kg(e.workingKg)}` }));
     }
+    heavierLine(td, w);
     return td;
   }
 

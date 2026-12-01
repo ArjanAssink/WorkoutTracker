@@ -212,8 +212,10 @@ against every other, and relabelling a slug changes identity.
    rating and a separate rule-based diagnosis from duration, HR and recovery. The session view
    moved to `public/app-assets/lift-session.js`, shared by the lifting log, the Workouts page
    (strength workouts show their logged session) and the dashboard's "Last lift" card. Nav
-   says "Lifting log". README "Evaluating a session". Open: thresholds (85% duration, 5 bpm,
-   rating bands) are first guesses, not yet checked against the person's history.
+   says "Lifting log". The rating word is **relative** (percentile among the previous year's
+   session scores, `ratingsFor` / `GET /api/lifts/ratings`, shown in the log's list); the
+   absolute scale called half of all sessions excellent. README "Evaluating a session". Open:
+   thresholds (85% duration, 5 bpm, percentile bands) are first guesses.
 
 ## Working agreements
 

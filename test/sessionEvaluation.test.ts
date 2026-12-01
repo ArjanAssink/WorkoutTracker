@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LiftSession, SessionExercise, SessionRecording } from "../src/domain/liftSessions.js";
-import { diagnose, evaluateSession, expectedReps, parseElapsed, rate, sessionBlocks, type Context, type ExerciseEvaluation } from "../src/domain/sessionEvaluation.js";
+import { band, diagnose, evaluateSession, percentileOf, ratingsFor, expectedReps, parseElapsed, rate, sessionBlocks, type Context, type ExerciseEvaluation } from "../src/domain/sessionEvaluation.js";
 
 const ex = (name: string, slug: string, sets: Array<{ kg?: number; reps: number; myo?: boolean }>, over: Partial<SessionExercise> = {}): SessionExercise => ({
   exercise: name, lift: { slug, family: "bench", label: name }, sets, volumeKg: 0, reps: 0, notes: [], ...over,
@@ -92,6 +92,27 @@ describe("evaluateSession", () => {
     expect(e.record).toBeUndefined();
   });
 
+  it("finds a heavier weight done for as many reps, per window", () => {
+    const squat = (date: string, kg: number, reps: number) => session(date, "A", [ex("Squat", "squat", [{ kg, reps }])]);
+    const today = squat("2026-12-01", 100, 5);
+    const history = [squat("2026-11-20", 100, 5), squat("2026-09-01", 105, 5), squat("2026-08-01", 110, 4), squat("2025-01-10", 115, 6)];
+    const e = evaluateSession({ session: today, sessions: [today, ...history] }).exercises[0]!;
+    const [last, six, twelve, all] = e.windows;
+    expect(last!.heavierForReps).toBeUndefined();
+    expect(six!.heavierForReps).toMatchObject({ kg: 105, reps: 5, date: "2026-09-01", kgDelta: 5 }); // 110 × 4 is not 5 reps
+    expect(twelve!.heavierForReps).toMatchObject({ kg: 105 });
+    expect(all!.heavierForReps).toMatchObject({ kg: 115, reps: 6, kgDelta: 15 });
+    // Said once per distinct set: 6 months, then all time; 12 months repeats 6 months.
+    expect(e.notes.filter((n) => n.startsWith("Heavier for 5 reps or more"))).toHaveLength(2);
+  });
+
+  it("never calls assistance heavier", () => {
+    const a = (date: string, kg: number) => session(date, "A", [ex("Assisted pull-up", "assisted-pull-up", [{ kg, reps: 8 }])]);
+    const today = a("2026-12-01", 20);
+    const e = evaluateSession({ session: today, sessions: [today, a("2026-11-01", 30)] }).exercises[0]!;
+    expect(e.windows.every((w) => w.heavierForReps === undefined)).toBe(true);
+  });
+
   it("counts the PR log for a lift without a notch, as done, ignoring RIR", () => {
     const squat = session("2026-12-01", "A", [ex("Squat", "squat", [{ kg: 100, reps: 5 }], { rir: 2 })]);
     const e = evaluateSession({ session: squat, sessions: [squat], prLog: [{ date: "2014-05-01", lift: "squat", kg: 100, reps: 8 }] }).exercises[0]!;
@@ -125,7 +146,7 @@ describe("rate and diagnose", () => {
   const e = (outcome: ExerciseEvaluation["outcome"], score: number) => ({ outcome, score } as ExerciseEvaluation);
   it("averages the per-lift outcomes and leaves first times out", () => {
     expect(rate([e("record", 2), e("up", 1), e("first", 0)])).toMatchObject({ key: "excellent", score: 1.5 });
-    expect(rate([e("held", 0), e("down", -1), e("up", 1)])!.key).toBe("on-par");
+    expect(rate([e("held", 0), e("down", -1), e("up", 1)])!.key).toBe("average");
     expect(rate([e("first", 0)])).toBeUndefined();
   });
   it("reads a drop against context", () => {
@@ -134,5 +155,31 @@ describe("rate and diagnose", () => {
     expect(diagnose(below, ctx({ recovery: "below" })).key).toBe("off-day");
     expect(diagnose(below, ctx({ durationRatio: 1.25, heartRateDelta: 8 })).key).toBe("hard-work");
     expect(diagnose(rate([e("held", 0)]), ctx({ durationRatio: 0.7 })).key).toBe("efficient");
+  });
+});
+
+describe("relative rating", () => {
+  it("places a score among earlier sessions, ties counting half", () => {
+    expect(percentileOf(1, [0, 0.5, 1, 2])).toBe(63);
+  });
+  it("bands against your own year once there are twenty sessions", () => {
+    const prior = Array.from({ length: 20 }, (_, i) => i / 10); // 0 … 1.9: records every week
+    expect(band(1.5, prior)).toMatchObject({ key: "good", label: "Good", percentile: 78, against: 20 });
+    expect(band(0.2, prior)).toMatchObject({ key: "below", label: "Below average" });
+    expect(band(1.95, prior).key).toBe("excellent");
+    // Too few to compare with: the score's own scale.
+    expect(band(1.5, prior.slice(0, 5))).toEqual({ key: "excellent", label: "Excellent" });
+  });
+  it("rates every session from one shared history", () => {
+    const sessions = Array.from({ length: 30 }, (_, i) => {
+      const date = new Date(Date.UTC(2026, 0, 1 + i * 7)).toISOString().slice(0, 10);
+      return session(date, "A", [incline("2", 28, 10 + (i % 4))]);
+    });
+    const ratings = ratingsFor(sessions);
+    expect(Object.keys(ratings)).toHaveLength(29); // the first has nothing before it
+    const last = ratings[sessions[29]!.id]!;
+    expect(last.against).toBeGreaterThanOrEqual(20);
+    const direct = evaluateSession({ session: sessions[29]!, sessions }).rating!;
+    expect(last.score).toBe(direct.score);
   });
 });

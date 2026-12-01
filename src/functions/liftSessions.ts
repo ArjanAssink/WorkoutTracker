@@ -2,7 +2,7 @@ import { app, type HttpRequest, type HttpResponseInit, type InvocationContext } 
 import { config } from "../config/index.js";
 import { applyStrengthPoints, buildSessions, filterSessions, parseSessionFilter, recordingsByDay, sessionIndex, type SessionRecording } from "../domain/liftSessions.js";
 import { READINESS_LEAD_IN_DAYS, readiness } from "../domain/readiness.js";
-import { evaluateSession } from "../domain/sessionEvaluation.js";
+import { evaluateSession, historyIndex, priorScoresFor, ratingsFor, sessionScores } from "../domain/sessionEvaluation.js";
 import { fitPersonalCurve, type PersonalCurve } from "../domain/strength.js";
 import { isAuthorised } from "../http/auth.js";
 import { badRequest, notFound, ok, serverError, unauthorised } from "../http/responses.js";
@@ -81,17 +81,37 @@ export async function liftEvaluation(request: HttpRequest, context: InvocationCo
 /** How far back the recordings reach for the typical session; the readiness load needs 180 days. */
 const RECORDINGS_LEAD_IN_DAYS = 400;
 
-export async function buildEvaluation(id: string | undefined) {
+/** Every session, the PR log and the per-lift rep curves: what an evaluation is made from. */
+async function loadLiftHistory() {
   const lifts = await getLiftRepository();
   const [rows, prs, repMaxes] = await Promise.all([lifts.sets(), lifts.prs(), lifts.repMaxes()]);
-  const sessions = buildSessions(rows);
-  const session = id ? sessions.find((s) => s.id === id) : sessions[0];
-  if (!session) return undefined;
-
   const points = new Map<string, Array<{ reps: number; kg: number }>>();
   for (const r of repMaxes) (points.get(r.lift) ?? points.set(r.lift, []).get(r.lift)!).push({ reps: r.reps, kg: r.kg });
   const curves = new Map<string, PersonalCurve>();
   for (const [slug, p] of points) { const c = fitPersonalCurve(p); if (c) curves.set(slug, c); }
+  return { sessions: buildSessions(rows), prLog: prs.map((p) => ({ date: p.date, lift: p.lift, kg: p.kg, reps: p.reps })), curves };
+}
+
+/**
+ * `GET /api/lifts/ratings` — every session's one-word rating, for the lifting log's list: its
+ * performance score placed among the sessions of the year before it (`ratingsFor`).
+ */
+export async function liftRatings(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
+  const settings = config();
+  if (!isAuthorised(request, settings.ingestApiKey)) return unauthorised();
+  try {
+    const { sessions, prLog, curves } = await loadLiftHistory();
+    return ok({ ratings: ratingsFor(sessions, prLog, curves) });
+  } catch (error) {
+    context.error("Failed to rate the sessions", error);
+    return serverError("Failed to rate the sessions");
+  }
+}
+
+export async function buildEvaluation(id: string | undefined) {
+  const { sessions, prLog, curves } = await loadLiftHistory();
+  const session = id ? sessions.find((s) => s.id === id) : sessions[0];
+  if (!session) return undefined;
 
   const day = (offset: number) => new Date(Date.parse(`${session.date}T00:00:00Z`) + offset * 86_400_000).toISOString().slice(0, 10);
   const [workouts, days] = await Promise.all([
@@ -109,13 +129,15 @@ export async function buildEvaluation(id: string | undefined) {
   const status = readiness(days, workouts, session.date).recovery;
   const recovery = status && status.ageDays === 0 ? status.band : undefined;
 
+  // The rating is placed among the year before, scored the same way the list's column is.
+  const priorScores = priorScoresFor(sessionScores(sessions, prLog, curves), session.date);
   const evaluation = evaluateSession({
-    session, sessions, curves, recordings,
-    prLog: prs.map((p) => ({ date: p.date, lift: p.lift, kg: p.kg, reps: p.reps })),
+    session, sessions, curves, recordings, prLog, priorScores, index: historyIndex(sessions, prLog),
     ...(recovery ? { recovery } : {}),
   });
   return { ...evaluation, recording: recordings[session.date]?.[0] ?? null, timeZone: TIMEZONE };
 }
 
+app.http("liftRatings", { route: "api/lifts/ratings", methods: ["GET"], authLevel: "anonymous", handler: liftRatings });
 app.http("liftEvaluation", { route: "api/lifts/evaluation", methods: ["GET"], authLevel: "anonymous", handler: liftEvaluation });
 app.http("liftSessions", { route: "api/lifts/sessions", methods: ["GET"], authLevel: "anonymous", handler: liftSessions });

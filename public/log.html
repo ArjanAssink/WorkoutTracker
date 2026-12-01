@@ -108,6 +108,12 @@ input[type="search"]:focus-visible, input[type="date"]:focus-visible { outline: 
 #list tbody tr.row { cursor: pointer; } #list tbody tr.row:hover td { background: var(--hover-wash); }
 #list tr.row[data-open="1"] td { border-bottom-color: transparent; }
 #list tr.row.target td { box-shadow: inset 0 -2px 0 var(--series-1); }
+.rate { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary); white-space: nowrap; }
+.rate i { width: 8px; height: 8px; border-radius: 50%; background: var(--axis); flex: none; }
+.rate[data-r="excellent"] i { background: var(--status-good); } .rate[data-r="good"] i { background: var(--status-good); opacity: .55; }
+.rate[data-r="below"] i { background: var(--status-warn); } .rate[data-r="poor"] i { background: var(--status-bad); }
+.rate[data-r="excellent"], .rate[data-r="poor"] { color: var(--text-primary); font-weight: 600; }
+.rate.none { color: var(--text-muted); }
 .when { white-space: nowrap; font-variant-numeric: tabular-nums; } .when small { color: var(--text-muted); margin-left: 6px; }
 .open-btn { font: inherit; color: var(--text-primary); background: none; border: 0; padding: 0; cursor: pointer; text-align: left; display: inline-flex; gap: 6px; align-items: baseline; font-weight: 500; }
 .open-btn::before { content: "▸"; color: var(--text-muted); font-size: 11px; transition: transform 100ms ease; display: inline-block; }
@@ -186,7 +192,7 @@ tr.detail > td { padding: 2px 0 22px; }
 const KEY_STORAGE = "workout-tracker.apiKey", THEME_STORAGE = "workout-tracker.theme";
 const PAGE = 60;
 /* Filters live in the URL, so any view — and any open session — is a link. */
-const state = { notice: "", key: "", all: [], recordings: {}, range: "365", from: "", to: "", program: "", title: "", lift: "", query: "", shown: PAGE, open: new Set(), target: "", targetLift: "", evaluate: false };
+const state = { notice: "", key: "", all: [], recordings: {}, range: "365", from: "", to: "", program: "", title: "", lift: "", query: "", shown: PAGE, open: new Set(), target: "", targetLift: "", evaluate: false, ratings: {} };
 function readStored(n) { try { return localStorage.getItem(n) ?? ""; } catch { return ""; } }
 function writeStored(n, v) { try { v ? localStorage.setItem(n, v) : localStorage.removeItem(n); } catch {} }
 
@@ -306,6 +312,13 @@ function topLine(s) {
   const rest = s.exercises.length - pick.length; if (rest > 0) span.append(el("span", { style: "color:var(--text-muted)", text: `${pick.length ? " · " : ""}+${rest} more` }));
   return span;
 }
+/* The one-word rating, from /api/lifts/ratings: filled in when it arrives, blank before. */
+function ratingChip(s) {
+  const r = state.ratings[s.id];
+  if (!r) return el("span", { class: "rate none", text: Object.keys(state.ratings).length ? "—" : "" , title: Object.keys(state.ratings).length ? "Nothing earlier to compare with" : null });
+  const how = r.percentile !== undefined ? `better than ${r.percentile}% of your ${r.against} sessions in the year before` : "too few earlier sessions to compare with — read from the score itself";
+  return el("span", { class: "rate", "data-r": r.key, title: `${r.label}: ${how}. Open the session and press Evaluate workout for every lift.` }, el("i", { "aria-hidden": "true" }), r.label);
+}
 function recordingOf(s) { return (state.recordings[s.date] ?? [])[0]; }
 
 function renderKpis(list) {
@@ -332,13 +345,13 @@ function renderList() {
     host.replaceChildren(d); document.getElementById("more").hidden = true; return;
   }
   const tbl = el("table"), thead = el("thead"), body = el("tbody");
-  thead.append(el("tr", {}, el("th", { text: "Date" }), el("th", { text: "Session" }), el("th", { class: "opt", text: "Top sets" }), el("th", { class: "num", text: "Sets" }), el("th", { class: "num opt", text: "Volume" }), el("th", { class: "num opt", text: "Time" })));
+  thead.append(el("tr", {}, el("th", { text: "Date" }), el("th", { text: "Session" }), el("th", { text: "Rating", title: "Each session against your sessions of the year before it" }), el("th", { class: "opt", text: "Top sets" }), el("th", { class: "num", text: "Sets" }), el("th", { class: "num opt", text: "Volume" }), el("th", { class: "num opt", text: "Time" })));
   let group = "";
   for (const s of list.slice(0, state.shown)) {
     if (s.program !== group) {
       group = s.program;
       const all = list.filter((x) => x.program === group);
-      const th = el("th", { colspan: 6 }, s.program, el("span", { class: "note", text: `${monthYear(all[all.length - 1].date)} – ${monthYear(all[0].date)} · ${all.length} session${all.length === 1 ? "" : "s"}` }));
+      const th = el("th", { colspan: 7 }, s.program, el("span", { class: "note", text: `${monthYear(all[all.length - 1].date)} – ${monthYear(all[0].date)} · ${all.length} session${all.length === 1 ? "" : "s"}` }));
       if (!state.program) { const b = el("button", { class: "link", type: "button", text: "Only this program" }); b.onclick = (e) => { e.stopPropagation(); state.program = group; state.range = "all"; changed(); }; th.append(b); }
       body.append(el("tr", { class: "prog" }, th));
     }
@@ -347,13 +360,14 @@ function renderList() {
     const tr = el("tr", { class: `row${s.id === state.target ? " target" : ""}`, id: `s-${s.id}`, "data-open": open ? "1" : "0" },
       el("td", { class: "when" }, rowDay(s.date)),
       el("td", {}, btn, s.week ? el("span", { class: "week", text: `  ·  week ${s.week}` }) : null),
+      el("td", {}, ratingChip(s)),
       el("td", { class: "opt" }, topLine(s)),
       el("td", { class: "num", text: `${s.totals.sets}` }),
       el("td", { class: "num opt", text: s.totals.volumeKg ? tonnes(s.totals.volumeKg) : "—" }),
       el("td", { class: "num opt", text: rec ? formatDuration(rec.durationSeconds) : "—" }));
     tr.addEventListener("click", (e) => { if (e.target.closest("a") || String(getSelection?.() ?? "").length) return; toggle(s.id); });
     body.append(tr);
-    if (open) body.append(el("tr", { class: "detail", id: `d-${s.id}` }, el("td", { colspan: 6 }, renderDetail(s))));
+    if (open) body.append(el("tr", { class: "detail", id: `d-${s.id}` }, el("td", { colspan: 7 }, renderDetail(s))));
   }
   tbl.append(thead, body); host.replaceChildren(tbl);
   const more = document.getElementById("more"); more.hidden = list.length <= state.shown; more.textContent = `Show ${Math.min(PAGE, list.length - state.shown)} more`;
@@ -459,6 +473,8 @@ async function load() {
     if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
     const data = await r.json();
     state.all = data.sessions; state.recordings = data.recordings ?? {};
+    // Ratings take a moment (every session against its year): the list shows first, they fill in.
+    fetch("/api/lifts/ratings", { headers: { "x-api-key": state.key } }).then((x) => (x.ok ? x.json() : null)).then((d) => { if (d) { state.ratings = d.ratings; renderList(); } }).catch(() => {});
     index();
     const first = state.all[state.all.length - 1], last = state.all[0];
     document.getElementById("span-label").textContent = first ? `${state.all.length} sessions · ${monthYear(first.date)} – ${monthYear(last.date)}` : "";
