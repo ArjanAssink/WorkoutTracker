@@ -3,7 +3,7 @@ import { HttpRequest, InvocationContext } from "@azure/functions";
 import { deriveMcpToken, loadConfig, resetConfig } from "../src/config/index.js";
 import { mcp, mcpUrl } from "../src/functions/mcp.js";
 import { handleMcpBody, type McpServer } from "../src/mcp/protocol.js";
-import { buildTools, filterLifts, newestWorkouts, type ApiCall } from "../src/mcp/tools.js";
+import { buildTools, filterLifts, newestWorkouts, selectSessions, type ApiCall } from "../src/mcp/tools.js";
 
 const rpc = (method: string, params?: unknown, id: number | null = 1) =>
   JSON.stringify({ jsonrpc: "2.0", ...(id === null ? {} : { id }), method, ...(params === undefined ? {} : { params }) });
@@ -168,5 +168,44 @@ describe("MCP endpoint", () => {
       url: `https://workouts.example.com/api/mcp/${deriveMcpToken("ingest-key")}`,
       headerUrl: "https://workouts.example.com/api/mcp",
     });
+  });
+});
+
+describe("get_lift_sessions", () => {
+  const session = (date: string, exercises: Array<{ exercise: string; slug: string }>) => ({
+    date,
+    exercises: exercises.map((e) => ({ exercise: e.exercise, lift: { slug: e.slug, family: "other", label: e.exercise }, sets: [{ kg: 28, reps: 19 }, { kg: 28, reps: 12 }] })),
+  });
+  const body = {
+    timeZone: "Europe/Amsterdam",
+    sessions: [
+      session("2026-10-05", [{ exercise: "Pullups", slug: "pullup" }]),
+      session("2026-10-03", [{ exercise: "2. Incline DB Press", slug: "incline-db-press" }]),
+      session("2026-10-01", [{ exercise: "Incline DB Press", slug: "incline-db-press" }]),
+    ],
+    recordings: { "2026-10-05": [{ id: "a" }], "2026-10-03": [{ id: "b" }] },
+  };
+
+  it("passes dates through and keeps every set", async () => {
+    const { api, calls } = fakeApi({ "api/lifts/sessions": body });
+    const reply = await handleMcpBody(rpc("tools/call", { name: "get_lift_sessions", arguments: { from: "2026-10-03", to: "2026-10-03" } }), server(api));
+    expect(calls).toEqual([{ path: "api/lifts/sessions", query: { from: "2026-10-03", to: "2026-10-03" } }]);
+    const out = JSON.parse((reply.body as { result: { content: Array<{ text: string }> } }).result.content[0]!.text);
+    expect(out.sessions[0].exercises[0].sets).toEqual([{ kg: 28, reps: 19 }, { kg: 28, reps: 12 }]);
+  });
+
+  it("matches a lift by substring, keeps the newest, and only their recordings", () => {
+    const out = selectSessions(body, "incline", 1) as { sessions: Array<{ date: string }>; totalMatching: number; note?: string; recordings: Record<string, unknown> };
+    expect(out.sessions.map((s) => s.date)).toEqual(["2026-10-03"]);
+    expect(out.totalMatching).toBe(2);
+    expect(out.note).toMatch(/newest 1 of 2/);
+    expect(Object.keys(out.recordings)).toEqual(["2026-10-03"]);
+  });
+
+  it("rejects a date it cannot pass on", async () => {
+    const { api, calls } = fakeApi({ "api/lifts/sessions": body });
+    const reply = await handleMcpBody(rpc("tools/call", { name: "get_lift_sessions", arguments: { from: "3 Oct" } }), server(api));
+    expect(reply.body).toMatchObject({ result: { isError: true } });
+    expect(calls).toHaveLength(0);
   });
 });

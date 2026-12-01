@@ -200,7 +200,7 @@ against every other, and relabelling a slug changes identity.
    here (no Swift toolchain) — the user's Xcode build is the first compile.
 
 7. **MCP server is live in code** (2026-11-29): `src/mcp/protocol.ts` (stateless JSON-RPC,
-   Streamable HTTP without SSE), `src/mcp/tools.ts` (twelve read-only tools), wired in
+   Streamable HTTP without SSE), `src/mcp/tools.ts` (thirteen read-only tools; `get_lift_sessions` has every set, `evaluate_lift_session` judges one session), wired in
    `src/functions/mcp.ts`, which runs the existing GET handlers in-process. Auth: token in
    the path (`api/mcp/<token>`, for claude.ai connectors) or a bearer header; the token is
    `MCP_TOKEN` else HMAC of the ingest key. `GET /api/mcp-url` hands out the URL. README

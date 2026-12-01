@@ -133,6 +133,39 @@ export function filterLifts(body: unknown, lift: string | undefined, since: stri
   return out;
 }
 
+const DEFAULT_SESSION_LIMIT = 10;
+const MAX_SESSION_LIMIT = 100;
+
+/**
+ * Lifting sessions narrowed to those with an exercise matching `lift` (a substring of the
+ * slug, family, label or the name as written — the endpoint's own `lift` is an exact slug,
+ * which a conversation rarely knows), then the newest `limit`. Recordings are kept only for
+ * the surviving days.
+ */
+export function selectSessions(body: unknown, lift: string | undefined, limit: number): unknown {
+  if (!isRecord(body) || !Array.isArray(body["sessions"])) return body;
+  const needle = lift?.toLowerCase();
+  const matches = (e: unknown): boolean => {
+    if (!needle || !isRecord(e)) return !needle;
+    const l = isRecord(e["lift"]) ? e["lift"] : {};
+    return [l["slug"], l["family"], l["label"], e["exercise"]].some((v) => String(v ?? "").toLowerCase().includes(needle));
+  };
+  const all = (body["sessions"] as unknown[]).filter((s) => isRecord(s) && Array.isArray(s["exercises"]) && s["exercises"].some(matches));
+  const kept = all.slice(0, limit); // newest first already
+  const days = new Set(kept.map((s) => String((s as Record<string, unknown>)["date"])));
+  const recordings = isRecord(body["recordings"])
+    ? Object.fromEntries(Object.entries(body["recordings"]).filter(([day]) => days.has(day)))
+    : undefined;
+  return {
+    count: kept.length,
+    totalMatching: all.length,
+    ...(kept.length < all.length ? { note: `Only the newest ${kept.length} of ${all.length} sessions are listed; narrow the dates or raise 'limit'.` } : {}),
+    ...(body["timeZone"] ? { timeZone: body["timeZone"] } : {}),
+    sessions: kept,
+    ...(recordings ? { recordings } : {}),
+  };
+}
+
 export function buildTools(api: ApiCall): Tool[] {
   return [
     {
@@ -230,7 +263,7 @@ export function buildTools(api: ApiCall): Tool[] {
       description:
         "Lifting records: per lift, dated top sets (PR log and weekly block logs) with estimated 1RM (personal rep curve where available, else Wendler/Epley), " +
         "bodyweight at the time, relative strength and DOTS; the rep-max board per lift; and training blocks with weekly training maxes. " +
-        "Block-log sets were not taken to failure (see 'submax'/RIR) — treat their e1RM as a floor. The full response is large: filter with 'lift' and/or 'since'.",
+        "Block-log sets were not taken to failure (see 'submax'/RIR) — treat their e1RM as a floor. Only the top set per session — every set is in get_lift_sessions. The full response is large: filter with 'lift' and/or 'since'.",
       inputSchema: {
         type: "object",
         properties: {
@@ -263,6 +296,39 @@ export function buildTools(api: ApiCall): Tool[] {
         const session = str(args, "session");
         if (session && !/^\d{4}-\d{2}-\d{2}(~[a-z0-9-]+)?$/.test(session)) throw new ToolArgumentError("'session' must be YYYY-MM-DD or YYYY-MM-DD~label");
         return text(unwrap(await api("api/lifts/evaluation", session ? { session } : {})));
+      },
+    },
+    {
+      name: "get_lift_sessions",
+      title: "Lifting sessions, every set",
+      description:
+        "Every logged lifting session from the weekly block log, newest first, with every exercise and every set as written (kg × reps), " +
+        "the row's working weight, RIR, notes, volume, the top set with its e1RM, and 'sourceCells' naming the spreadsheet cells each value came from " +
+        "(all sets of an exercise are in its one 'result' cell). 'recordings' are the watch's strength workouts on those days (duration, heart rate). " +
+        "Use this, not get_lifts, for what was done in a session. Sessions were not taken to failure.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          from: { type: "string", description: "First session date, YYYY-MM-DD (inclusive)." },
+          to: { type: "string", description: "Last session date, YYYY-MM-DD (inclusive). For one day, set from and to to the same date." },
+          lift: { type: "string", description: "Only sessions with an exercise whose name, slug or family contains this, e.g. 'bench', 'press', 'pull', 'squat'." },
+          program: { type: "string", description: "Exact program name, e.g. 'Cable Rack Summer 2025'." },
+          limit: { type: "number", description: `Most sessions to return, newest kept. Default ${DEFAULT_SESSION_LIMIT}, max ${MAX_SESSION_LIMIT}.` },
+        },
+        additionalProperties: false,
+      },
+      async call(args) {
+        const query: Record<string, string> = {};
+        for (const key of ["from", "to"] as const) {
+          const v = str(args, key);
+          if (v === undefined) continue;
+          if (!DATE.test(v)) throw new ToolArgumentError(`'${key}' must be YYYY-MM-DD`);
+          query[key] = v;
+        }
+        const program = str(args, "program");
+        if (program) query["program"] = program;
+        const limit = int(args, "limit", 1, MAX_SESSION_LIMIT) ?? DEFAULT_SESSION_LIMIT;
+        return text(selectSessions(unwrap(await api("api/lifts/sessions", query)), str(args, "lift"), limit));
       },
     },
     {
