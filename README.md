@@ -961,7 +961,7 @@ about the data directly — "how did my BJJ volume this autumn compare with last
 stateless, with plain JSON responses (no SSE, no sessions), which suits Flex Consumption:
 any instance can answer any request.
 
-Eleven tools, every one read-only and each a thin wrapper that runs an existing GET
+Twelve tools, every one read-only and each a thin wrapper that runs an existing GET
 handler in-process, so the numbers match the dashboard's:
 
 | Tool | Endpoint it runs |
@@ -970,7 +970,8 @@ handler in-process, so the numbers match the dashboard's:
 | `list_workouts` | `/api/workouts` — keeps the *newest* `limit` rows (default 200) |
 | `get_weekly_goals` | `/api/weekly` |
 | `get_body_weight` | `/api/bodyweight` |
-| `get_lifts` | `/api/lifts`, narrowed by `lift` / `since` (the full response is ~130 KB) |
+| `get_lifts` | `/api/lifts`, narrowed by `lift` / `since` (the full response is ~130 KB); top sets only |
+| `get_lift_sessions` | `/api/lifts/sessions` — every set of every block-log session, with its source cells; `lift` is a substring here, newest 10 by default |
 | `get_recovery` | `/api/recovery/data` (default 30 days) |
 | `get_readiness` | `/api/recovery/readiness` |
 | `get_patterns` | `/api/recovery/patterns` |

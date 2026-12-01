@@ -6,6 +6,7 @@ import { handleMcpBody, type McpServer } from "../mcp/protocol.js";
 import { buildTools, SERVER_INSTRUCTIONS, type ApiCall } from "../mcp/tools.js";
 import { bodyWeight } from "./bodyWeight.js";
 import { getLifts } from "./getLifts.js";
+import { liftSessions } from "./liftSessions.js";
 import { getSummary } from "./getSummary.js";
 import { getWeekly } from "./getWeekly.js";
 import { listNotifications } from "./notifications.js";
@@ -33,6 +34,7 @@ const HANDLERS: Record<string, HttpHandler> = {
   "api/weekly": getWeekly,
   "api/bodyweight": bodyWeight,
   "api/lifts": getLifts,
+  "api/lifts/sessions": liftSessions,
   "api/recovery/data": recoveryData,
   "api/recovery/readiness": readinessData,
   "api/recovery/patterns": patternsHttp,
