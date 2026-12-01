@@ -48,6 +48,21 @@ describe("native app ↔ export identity", () => {
     expect(id(app)).toBe(id(exported));
   });
 
+  it("keeps the recorder's name, as the export does", async () => {
+    const exported = await fromExport(`
+      <Workout workoutActivityType="HKWorkoutActivityTypeMartialArts" duration="98.5" durationUnit="min"
+               sourceName="Workout Sync" startDate="2026-03-16 20:00:00 +0100" endDate="2026-03-16 21:38:30 +0100"/>`);
+    const app = fromApp({
+      name: "HKWorkoutActivityTypeMartialArts",
+      sourceName: "Workout Sync",
+      start: "2026-03-16 20:00:00 +0100",
+      end: "2026-03-16 21:38:30 +0100",
+      duration: 5910,
+    });
+    expect(app.sourceName).toBe("Workout Sync");
+    expect(app.sourceName).toBe(exported.sourceName);
+  });
+
   it("strength training, sent with the start in another offset", async () => {
     const exported = await fromExport(`
       <Workout workoutActivityType="HKWorkoutActivityTypeTraditionalStrengthTraining" duration="62" durationUnit="min"

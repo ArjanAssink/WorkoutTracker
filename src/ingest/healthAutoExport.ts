@@ -248,7 +248,9 @@ function parseOne(entry: unknown): WorkoutInput {
     endedAt: end.toISOString(),
     durationSeconds: Math.round(durationSeconds),
     source: "health-export",
-    sourceName: "Health Auto Export",
+    // The app that recorded it ("Workout Sync", "Polar Flow", the watch), as the export
+    // stores it; the batch's own name only when the sender doesn't say.
+    sourceName: recordedBy ?? "Health Auto Export",
     ...(histogram ? { heartRateHistogram: encodeHistogram(histogram) } : {}),
     ...(series ? { heartRateSeries: encodeSeries(series) } : {}),
     ...set("routeTrack", readTrack(w.route)),
