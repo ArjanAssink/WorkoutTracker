@@ -111,13 +111,29 @@ private struct StrapSection: View {
         Section {
             StrapStatusRow()
             if showList {
-                ForEach(monitor.found) { strap in
+                ForEach(listed) { strap in
                     Button { monitor.choose(strap.id) } label: {
                         HStack {
-                            Image(systemName: "heart.circle")
-                            Text(strap.name)
+                            Image(systemName: isUsedBefore(strap.id) ? "checkmark.circle.fill" : "dot.radiowaves.right")
+                                .foregroundStyle(isUsedBefore(strap.id) ? Color.green : Color.accentColor)
+                            VStack(alignment: .leading) {
+                                Text(strap.name).foregroundStyle(.primary)
+                                if isUsedBefore(strap.id) {
+                                    Text(usedBeforeText).font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
                             Spacer()
                             if strap.rssi != 0 { Text("\(strap.rssi) dBm").font(.caption).foregroundStyle(.secondary) }
+                        }
+                    }
+                }
+                if let mine = monitor.remembered, !monitor.found.contains(where: { $0.id == mine.id }) {
+                    // Remembered but not seen in this search: say so rather than hide it.
+                    HStack {
+                        Image(systemName: "checkmark.circle").foregroundStyle(.secondary)
+                        VStack(alignment: .leading) {
+                            Text(mine.name)
+                            Text(usedBeforeText + " · not in range").font(.caption).foregroundStyle(.secondary)
                         }
                     }
                 }
@@ -144,6 +160,18 @@ private struct StrapSection: View {
                 Text("Polar OH1: press its button until the light blinks. It can be connected to one other app at the same time, so Polar Flow does not need to be closed — but don't record there too.")
             }
         }
+    }
+
+    /// The strap used before goes first.
+    private var listed: [HeartRateMonitor.Found] {
+        monitor.found.sorted { a, b in isUsedBefore(a.id) && !isUsedBefore(b.id) }
+    }
+
+    private func isUsedBefore(_ id: UUID) -> Bool { monitor.remembered?.id == id }
+
+    private var usedBeforeText: String {
+        guard let when = monitor.remembered?.lastUsed else { return "Used before" }
+        return "Used before · last \(when.formatted(.relative(presentation: .named)))"
     }
 
     private var showList: Bool {
@@ -393,12 +421,16 @@ struct RecordButton: View {
 
     var body: some View {
         Button(action: recorder.open) {
-            Image(systemName: "heart.circle.fill")
-                .font(.system(size: 30))
-                .symbolRenderingMode(.multicolor)
-                .padding(12)
-                .background(.regularMaterial, in: Circle())
-                .shadow(radius: 3)
+            // A record dot and the word: "start a workout recording", not "heart rate".
+            Label {
+                Text("Record").font(.headline)
+            } icon: {
+                Image(systemName: "record.circle.fill").foregroundStyle(.red)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(.regularMaterial, in: Capsule())
+            .shadow(radius: 3)
         }
         .accessibilityLabel("Record a workout")
     }

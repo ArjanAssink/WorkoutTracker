@@ -56,8 +56,8 @@ struct SyncView: View {
                     Button {
                         openRecorder()
                     } label: {
-                        Label(recorder.isBusy ? "Back to the recording" : "Record a workout with a heart-rate strap",
-                              systemImage: "heart.circle")
+                        Label(recorder.isBusy ? "Back to the recording" : "Record a workout",
+                              systemImage: "record.circle")
                     }
                 }
                 if let message = health.message {

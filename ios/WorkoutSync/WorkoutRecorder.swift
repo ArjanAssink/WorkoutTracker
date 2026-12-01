@@ -142,6 +142,7 @@ final class WorkoutRecorder: ObservableObject {
         let now = Self.wholeSecond(Date())
         let begin = startLater ? max(Self.wholeSecond(Self.today(at: startTime)), now) : now
         recording = Recording(activity: activity, start: begin, strap: monitor.strap)
+        monitor.markUsed()
         phase = .recording
         persist()
         if begin > now {

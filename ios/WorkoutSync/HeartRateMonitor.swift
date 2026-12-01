@@ -62,6 +62,8 @@ final class HeartRateMonitor: NSObject, ObservableObject {
     private static let firmwareRevision = CBUUID(string: "2A26")
     private static let hardwareRevision = CBUUID(string: "2A27")
     private static let savedKey = "heartRateStrapID"
+    private static let savedNameKey = "heartRateStrapName"
+    private static let lastUsedKey = "heartRateStrapLastUsed"
     private static let restoreID = "workout-sync-hr-strap"
 
     private var central: CBCentralManager?
@@ -75,6 +77,27 @@ final class HeartRateMonitor: NSObject, ObservableObject {
     }
 
     var hasSavedStrap: Bool { savedID != nil }
+
+    /// The strap this phone used before, as the list shows it — also when it is out of range.
+    struct Remembered {
+        let id: UUID
+        let name: String
+        let lastUsed: Date?
+    }
+
+    var remembered: Remembered? {
+        guard let savedID else { return nil }
+        let d = UserDefaults.standard
+        return Remembered(id: savedID,
+                          name: d.string(forKey: Self.savedNameKey) ?? "Heart-rate strap",
+                          lastUsed: d.object(forKey: Self.lastUsedKey) as? Date)
+    }
+
+    /// Called when a recording starts on the connected strap.
+    func markUsed() {
+        UserDefaults.standard.set(Date(), forKey: Self.lastUsedKey)
+        objectWillChange.send()
+    }
 
     /// Connects to the remembered strap (the first call shows the Bluetooth permission prompt).
     func activate() {
@@ -129,6 +152,8 @@ final class HeartRateMonitor: NSObject, ObservableObject {
         if let peripheral { central?.cancelPeripheralConnection(peripheral) }
         peripheral = nil
         savedID = nil
+        UserDefaults.standard.removeObject(forKey: Self.savedNameKey)
+        UserDefaults.standard.removeObject(forKey: Self.lastUsedKey)
         strap = nil
         bpm = nil
         battery = nil
@@ -257,6 +282,9 @@ extension HeartRateMonitor: CBCentralManagerDelegate {
                 strap = StrapInfo(identifier: p.identifier.uuidString, name: p.name)
             }
             status = .connected(displayName(p))
+            if p.identifier == savedID {
+                UserDefaults.standard.set(displayName(p), forKey: Self.savedNameKey)
+            }
             p.discoverServices([Self.heartRateService, Self.batteryService, Self.deviceInfo])
         }
     }

@@ -195,6 +195,13 @@ time. Recording here puts both on one workout, saved to Health by the app itself
   long time, so no silence limit, no auto-end, and an unfinished recording found at launch always
   carries on. End is only on the screen: "End now", or "End at last reading (HH:MM)" when the strap
   has been quiet for 2+ minutes — for a strap switched off before the phone came out of the bag.
+- **Strap identity**: the app remembers the strap by the UUID iOS gives the peripheral — random,
+  per phone (not the hardware address), stable for that strap on this phone. The OH1 advertises as
+  "Polar OH1 <device ID>", the 8-character ID printed on the sensor, so the name tells two OH1s
+  apart. The search list puts the strap used before first, with a check mark and when it was last
+  used, and shows it as "not in range" when the search doesn't find it. The device (name,
+  manufacturer, model, firmware, local identifier) is saved on every sample in Health; the sync
+  does not send it to the server.
 - No active energy: the app has no calorie model. The backend scores by heart rate, so nothing is lost there.
 - UI: a heart button over the dashboard (bottom right) opens it; while a recording runs or waits for
   Save, a bar there shows activity, time and bpm. Also from the sync screen.
