@@ -154,10 +154,10 @@ against every other, and relabelling a slug changes identity.
    volume, per-session tonnage and the accessory lifts are stored but not shown (the lifting
    log `/api/log` now shows all of it per session). Supersets come from the boxes drawn around
    result cells (`readBorders`, `boxGroups`; live since 2026-11-30, snapshot beside the others).
-   Open: three grids in the block log share a date with another grid (2025-11-02 twice filled,
-   2026-01-24 a filled one and an empty one, 2026-02-01). `dedupeEntries` keeps the row with
-   more sets (fixed 2026-01-24) and the import lists the rest; 2025-11-02 and 2026-02-01 are
-   both-filled clashes — the dates in the sheet are the user's to fix.
+   Date clashes are resolved (2026-12-01): `dedupeEntries` keeps the row with more sets; the
+   other "clashes" were a date typed with a space, a header Excel styled as a date, a header
+   with no column labels, and an exercise done twice in a session (`repeat`) — README "The
+   weekly log". The only grid the import still skips is an undated, unfilled template (W236).
 2. **Recovery page is live** (`/api/recovery`, data at `/api/recovery/data`; domain
    `recovery.ts`, table `recovery`, rows merge on write). Fed by the export import and the
    HAE batch. Open: the HAE `sleep_analysis` field names are from the app's documentation,

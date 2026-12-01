@@ -166,14 +166,17 @@ describe("dates with a typo, and an exercise done twice", () => {
     // A cell Excel styled as a date comes out of the reader as ISO.
     ["Session D", "weight", "sets", null, "2025-11-20"],
     ["Dips", 0, 3, "8,6,6"],
+    // A session written as a name and a date only, no column labels.
+    ["Extra session", null, null, null, "2025-11-22", null, null, null, null, "Other grid", "weight", "sets", "23/11/2025"],
+    ["Curl", 12, 2, "12,10"],
   ];
   it("reads a date with a space in it", () => {
-    expect(findGrids(sheet).map((g) => g.date)).toEqual(["2025-11-02", "2025-11-08", undefined, "2025-11-20"]);
+    expect(findGrids(sheet).map((g) => g.date)).toEqual(["2025-11-02", "2025-11-08", undefined, "2025-11-20", "2025-11-22", "2025-11-23"]);
   });
   it("ends the grid above at a header whose date cannot be read, and skips its rows", () => {
     const entries = parseBlockLog(sheet);
     expect(entries.map((e) => [e.date, e.exercise])).toEqual([
-      ["2025-11-02", "Bench press"], ["2025-11-08", "Rear delt fly"], ["2025-11-08", "Bench press"], ["2025-11-08", "Rear delt fly"], ["2025-11-20", "Dips"],
+      ["2025-11-02", "Bench press"], ["2025-11-08", "Rear delt fly"], ["2025-11-08", "Bench press"], ["2025-11-08", "Rear delt fly"], ["2025-11-20", "Dips"], ["2025-11-22", "Curl"],
     ]);
   });
   it("keeps both rows of an exercise done twice in one session", () => {

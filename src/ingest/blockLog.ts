@@ -105,7 +105,23 @@ export function findGrids(rows: Cell[][]): Grid[] {
         ...(dateAt >= 0 ? { dateText: text(r[L + dateAt]) } : {}), dateCell: dateAt >= 0 ? cellRef(i, L + dateAt) : undefined });
     });
   });
-  return grids;
+  // A session written as just a name and a date, without the column labels: in a column that
+  // already holds grids, a row with a name, a full date, and nothing in the weight or result
+  // cells starts a session laid out like the grid above it.
+  const labelled = new Set(grids.map((g) => `${g.row}|${g.L}`));
+  for (const g of [...grids]) {
+    const next = grids.filter((h) => h.L === g.L && h.row > g.row).reduce((m, h) => Math.min(m, h.row), rows.length);
+    for (let i = g.row + 1; i < next; i++) {
+      const r = rows[i] ?? [];
+      if (labelled.has(`${i}|${g.L}`) || !text(r[g.L]) || text(r[g.W]) || text(r[g.Z + 1])) continue;
+      const dateAt = r.slice(g.L + 1, g.L + 14).findIndex((c) => DATE.test(text(c)) || ISO.test(text(c)));
+      const date = dateAt >= 0 ? isoDate(text(r[g.L + 1 + dateAt])) : undefined;
+      if (!date) continue;
+      grids.push({ ...g, row: i, label: text(r[g.L]), date, dateText: text(r[g.L + 1 + dateAt]), dateCell: cellRef(i, g.L + 1 + dateAt) });
+      labelled.add(`${i}|${g.L}`);
+    }
+  }
+  return grids.sort((a, b) => a.row - b.row || a.L - b.L);
 }
 
 /** `2 RIR` → 2, `0--1 RIR` → 0 (the lower bound), `1-2 rir` in the notes → 1. */

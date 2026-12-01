@@ -418,6 +418,15 @@ rows under one stored key. The importer keeps the one with more sets — an empt
 replaces a filled one — and lists every such pair with both result cells; "both filled, fix
 the date in the sheet" means only the workbook can say which is right.
 
+Every header ends the grid above it — a session's rows must never be filed under the one
+before. A header is a row with "weight" and "sets" labels, or, in a column that already holds
+grids, a row with a name, a full date and empty weight and result cells (a session jotted
+without the labels; it takes the layout of the grid above). Dates are read as `dd/mm/yyyy`
+with stray spaces ignored (`08/1 1/2025`), or as a cell Excel styled as a date. A labelled
+header whose date still cannot be read has its rows skipped, and the import names it. The
+same exercise twice in one session (rear delts at both ends) is two rows: the later ones
+carry `repeat` 2, 3, … and a RowKey suffix, so neither is a clash.
+
 Pull-ups and chin-ups are a family of their own. The log's number is the added load (0 is
 bodyweight). The estimate is made on the whole load moved — the weigh-in nearest the session
 (within ten days) plus that load — and the page shows that total, with the split beside it:
