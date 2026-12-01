@@ -32,6 +32,7 @@ import { composeWeeklySummary } from "../src/domain/weeklySummary.js";
 import { composeCheckIn } from "../src/domain/milestones.js";
 import { repMaxesByVariant, repMaxesFromSets, type LiftFamily } from "../src/domain/strength.js";
 import { buildSessions, filterSessions, parseSessionFilter, recordingsByDay, sessionIndex, type SetRow } from "../src/domain/liftSessions.js";
+import { evaluateSession } from "../src/domain/sessionEvaluation.js";
 import { advanceReadMarker, NOTIFICATION_ID, notificationId, presentNotification, titleOf, unreadCount, NOTIFICATION_LINKS, type AppNotification, type NotificationKind } from "../src/domain/notifications.js";
 
 // Preview labels are deliberately temporary; the Function API persists real labels.
@@ -357,7 +358,8 @@ createServer(async (request, response) => {
     } catch (error) { return json(400, { error: error instanceof Error ? error.message : "Invalid annotation" }); }
   }
 
-  const range = resolveRange(url.searchParams);
+  // The lift routes read from/to as session dates (one day is from = to), not as a workout range.
+  const range = resolveRange(url.pathname.startsWith("/api/lifts") ? new URLSearchParams() : url.searchParams);
   // Honour activityType exactly as the real endpoints do — a harness that silently drops a
   // filter reports success for a broken dashboard.
   const activity = url.searchParams.get("activityType");
@@ -449,6 +451,14 @@ createServer(async (request, response) => {
     const dates = new Set(sessions.map((s) => s.date));
     const byDay = recordingsByDay(ALL.map((w) => ({ id: w.id, startedAt: w.startedAt, activityType: w.activityType, durationSeconds: w.durationSeconds, ...(w.averageHeartRate ? { averageHeartRate: w.averageHeartRate } : {}), effort: Math.round(w.effort) })), "Europe/Amsterdam");
     return json(200, { sessions, recordings: Object.fromEntries([...byDay].filter(([d]) => dates.has(d))), timeZone: "Europe/Amsterdam" });
+  }
+  if (url.pathname === "/api/lifts/evaluation") {
+    // The real evaluation over the invented sessions; no recovery rows in the preview.
+    const sessions = buildSessions(SET_ROWS), id = url.searchParams.get("session");
+    const session = id ? sessions.find((s) => s.id === id) : sessions[0];
+    if (!session) return json(404, { error: `No lifting session ${id}` });
+    const recordings = Object.fromEntries(recordingsByDay(ALL.map((w) => ({ id: w.id, startedAt: w.startedAt, activityType: w.activityType, durationSeconds: w.durationSeconds, ...(w.averageHeartRate ? { averageHeartRate: w.averageHeartRate } : {}), effort: Math.round(w.effort) })), "Europe/Amsterdam"));
+    return json(200, { ...evaluateSession({ session, sessions, recordings }), recording: recordings[session.date]?.[0] ?? null, timeZone: "Europe/Amsterdam" });
   }
   if (url.pathname === "/api/workouts/tags") return json(200, { tags: Object.fromEntries(tags) });
   if (url.pathname === "/api/workouts") {

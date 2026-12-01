@@ -139,6 +139,7 @@ tr.detail > td { padding: 4px 0 18px; }
 .detail-grid dd { margin: 2px 0 0; font-variant-numeric: tabular-nums; } .detail-grid dd small { display: block; color: var(--text-muted); font-size: 12px; }
 .detail-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; } .detail-cols h3 { font-size: 12px; font-weight: 600; margin: 0 0 8px; color: var(--text-secondary); }
 .detail-cols table { font-size: 12px; } .zone-key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.lift-session { margin: 0 0 18px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
 .to-log { margin: 0 0 14px; font-size: 13px; } .to-log a { color: var(--series-1); font-weight: 500; } .to-log span { color: var(--text-muted); font-size: 12px; margin-left: 6px; }
 .detail-foot { margin-top: 12px; font-size: 12px; color: var(--text-muted); display: flex; gap: 14px; flex-wrap: wrap; } .detail-foot a { color: var(--series-1); }
 .notes { white-space: pre-wrap; margin: 0 0 12px; padding: 8px 10px; border-left: 2px solid var(--axis); color: var(--text-secondary); }
@@ -154,6 +155,7 @@ tr.detail > td { padding: 4px 0 18px; }
 <script src="/api/app-assets/app-shell.js" defer></script>
 <script src="/api/app-assets/notifications.js" defer></script>
 <script src="/api/app-assets/nav.js" defer></script>
+<script src="/api/app-assets/lift-session.js"></script>
 <div class="wrap">
   <div id="gate" class="gate" hidden>
     <h2>API key</h2><p>Same key as the dashboard. Kept in this browser only.</p>
@@ -343,7 +345,11 @@ function detailFor(w) {
   const parts = [];
   // A strength workout on a day with a logged session links to it first: the lifts live in the log.
   const logged = /strength/.test(w.activityType) ? state.sessions.get(localDate(w.startedAt)) : undefined;
-  if (logged) parts.push(el("p", { class: "to-log" }, el("a", { href: `/api/log?session=${encodeURIComponent(logged.id)}`, text: `${logged.title} — every lift, set and note in the lifting log →` }), el("span", { text: ` ${logged.program}` })));
+  if (logged) {
+    parts.push(el("p", { class: "to-log" }, el("a", { href: `/api/log?session=${encodeURIComponent(logged.id)}`, text: `${logged.title} — open in the lifting log →` }), el("span", { text: ` ${logged.program}` })));
+    // The session itself, as the lifting log shows it, with its evaluation one click away.
+    parts.push(el("div", { class: "lift-session", id: `ls-${w.id}` }, el("div", { class: "note", text: "Loading the logged session…" })));
+  }
   if (w.notes) parts.push(el("p", { class: "notes", text: w.notes }));
   parts.push(tagEditor(w));
   parts.push(el("dl", { class: "detail-grid" }, ...items));
@@ -417,6 +423,7 @@ function renderList() {
   const table = el("table", {}, head, body);
   host.replaceChildren(table);
   for (const w of shown) if (state.open.has(w.id) && w.averageHeartRate) fillHeartRate(w);
+  for (const w of shown) if (state.open.has(w.id) && document.getElementById(`ls-${w.id}`)) fillLiftSession(w);
   if (rows.some(isEstimate)) host.append(el("div", { class: "note", style: "margin-top:8px", text: "* effort estimated from duration and activity — no heart rate recorded" }));
 }
 
@@ -469,6 +476,26 @@ function renderSuggestions() {
 
 /* ---- heart rate over the session ---- */
 const hrCache = new Map(); // id → series | null (none stored) | Promise
+/* The logged session of a strength workout's day, fetched once, drawn by the shared lifting-log view. */
+const liftCache = new Map();
+function fillLiftSession(w) {
+  const host = document.getElementById(`ls-${w.id}`); if (!host) return;
+  const logged = state.sessions.get(localDate(w.startedAt)); if (!logged) return;
+  const cached = liftCache.get(logged.id);
+  if (cached && !(cached instanceof Promise)) {
+    const s = cached.sessions.find((x) => x.id === logged.id) ?? cached.sessions[0];
+    host.replaceChildren(s ? LiftSession.render(s, { recordings: [], apiKey: state.key, historyLinks: false }) : el("div", { class: "note", text: "The logged session could not be found." }));
+    return;
+  }
+  if (!cached) {
+    const date = logged.date;
+    liftCache.set(logged.id, fetch(`/api/lifts/sessions?from=${date}&to=${date}`, { headers: { "x-api-key": state.key } })
+      .then((r) => { if (!r.ok) throw new Error(`${r.status} ${r.statusText}`); return r.json(); })
+      .then((d) => { liftCache.set(logged.id, d); fillLiftSession(w); })
+      .catch((e) => { liftCache.delete(logged.id); const h = document.getElementById(`ls-${w.id}`); if (h) h.replaceChildren(el("div", { class: "err", text: `Could not load the session: ${e.message}` })); }));
+  }
+}
+
 function fillHeartRate(w) {
   const host = document.getElementById(`hr-${w.id}`);
   if (!host) return;

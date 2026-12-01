@@ -1,10 +1,13 @@
 import { app, type HttpRequest, type HttpResponseInit, type InvocationContext } from "@azure/functions";
 import { config } from "../config/index.js";
 import { applyStrengthPoints, buildSessions, filterSessions, parseSessionFilter, recordingsByDay, sessionIndex, type SessionRecording } from "../domain/liftSessions.js";
+import { READINESS_LEAD_IN_DAYS, readiness } from "../domain/readiness.js";
+import { evaluateSession } from "../domain/sessionEvaluation.js";
+import { fitPersonalCurve, type PersonalCurve } from "../domain/strength.js";
 import { isAuthorised } from "../http/auth.js";
-import { ok, serverError, unauthorised } from "../http/responses.js";
+import { badRequest, notFound, ok, serverError, unauthorised } from "../http/responses.js";
 import { buildLiftsReport } from "./getLifts.js";
-import { getLiftRepository, getRepository } from "./shared.js";
+import { getLiftRepository, getRecoveryRepository, getRepository } from "./shared.js";
 
 /**
  * `GET /api/lifts/sessions` — every logged lifting session with all its exercises and sets,
@@ -55,4 +58,64 @@ export async function buildSessionsReport(params: URLSearchParams) {
   return { sessions, recordings, timeZone: TIMEZONE };
 }
 
+/**
+ * `GET /api/lifts/evaluation?session=<id>` — one session against everything logged before it
+ * (`domain/sessionEvaluation.ts`): per exercise the last time, the 6- and 12-month and all-time
+ * bests at the same weight and notch, a performance rating, and the session's duration, heart
+ * rate and that morning's recovery read into a diagnosis. Without `session`, the latest one.
+ */
+export async function liftEvaluation(request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> {
+  const settings = config();
+  if (!isAuthorised(request, settings.ingestApiKey)) return unauthorised();
+  const id = new URL(request.url).searchParams.get("session");
+  if (id !== null && !/^\d{4}-\d{2}-\d{2}(~[a-z0-9-]+)?$/.test(id)) return badRequest("session must be a session id: YYYY-MM-DD, or YYYY-MM-DD~label");
+  try {
+    const result = await buildEvaluation(id ?? undefined);
+    return result ? ok(result) : notFound(`No lifting session ${id}`);
+  } catch (error) {
+    context.error("Failed to evaluate the session", error);
+    return serverError("Failed to evaluate the session");
+  }
+}
+
+/** How far back the recordings reach for the typical session; the readiness load needs 180 days. */
+const RECORDINGS_LEAD_IN_DAYS = 400;
+
+export async function buildEvaluation(id: string | undefined) {
+  const lifts = await getLiftRepository();
+  const [rows, prs, repMaxes] = await Promise.all([lifts.sets(), lifts.prs(), lifts.repMaxes()]);
+  const sessions = buildSessions(rows);
+  const session = id ? sessions.find((s) => s.id === id) : sessions[0];
+  if (!session) return undefined;
+
+  const points = new Map<string, Array<{ reps: number; kg: number }>>();
+  for (const r of repMaxes) (points.get(r.lift) ?? points.set(r.lift, []).get(r.lift)!).push({ reps: r.reps, kg: r.kg });
+  const curves = new Map<string, PersonalCurve>();
+  for (const [slug, p] of points) { const c = fitPersonalCurve(p); if (c) curves.set(slug, c); }
+
+  const day = (offset: number) => new Date(Date.parse(`${session.date}T00:00:00Z`) + offset * 86_400_000).toISOString().slice(0, 10);
+  const [workouts, days] = await Promise.all([
+    (await getRepository()).listAll({ from: new Date(`${day(-RECORDINGS_LEAD_IN_DAYS)}T00:00:00Z`), to: new Date(`${day(2)}T00:00:00Z`) }),
+    (await getRecoveryRepository()).list(day(-READINESS_LEAD_IN_DAYS), session.date),
+  ]);
+  const byDay = recordingsByDay(workouts.map((w) => ({
+    id: w.id, startedAt: w.startedAt, activityType: w.activityType, durationSeconds: w.durationSeconds,
+    ...(w.averageHeartRate ? { averageHeartRate: w.averageHeartRate } : {}),
+    ...(w.maxHeartRate ? { maxHeartRate: w.maxHeartRate } : {}),
+    effort: Math.round(w.effort),
+  })), TIMEZONE);
+  const recordings: Record<string, SessionRecording[]> = Object.fromEntries(byDay);
+  // That morning's recovery, only if the night before was rated: an older rating says nothing about the session.
+  const status = readiness(days, workouts, session.date).recovery;
+  const recovery = status && status.ageDays === 0 ? status.band : undefined;
+
+  const evaluation = evaluateSession({
+    session, sessions, curves, recordings,
+    prLog: prs.map((p) => ({ date: p.date, lift: p.lift, kg: p.kg, reps: p.reps })),
+    ...(recovery ? { recovery } : {}),
+  });
+  return { ...evaluation, recording: recordings[session.date]?.[0] ?? null, timeZone: TIMEZONE };
+}
+
+app.http("liftEvaluation", { route: "api/lifts/evaluation", methods: ["GET"], authLevel: "anonymous", handler: liftEvaluation });
 app.http("liftSessions", { route: "api/lifts/sessions", methods: ["GET"], authLevel: "anonymous", handler: liftSessions });

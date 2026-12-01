@@ -23,7 +23,7 @@
     { href: "/api/dashboard", label: "Dashboard", also: ["/"] },
     { href: "/api/history", label: "Workouts" },
     { href: "/api/strength", label: "Strength" },
-    { href: "/api/log", label: "Log" },
+    { href: "/api/log", label: "Lifting log" },
     { href: "/api/recovery", label: "Recovery" },
     { href: "/api/map", label: "Routes" },
   ];

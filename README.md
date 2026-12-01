@@ -43,6 +43,7 @@ All but `/api/health` require the shared secret in an `x-api-key` header
 | `GET`/`POST` | `/api/workouts/tags` | Every workout's tags (`{ tags: { <id>: [...] } }`), or replace one workout's: `{ id, startedAt, tags }`; an empty list clears them. |
 | `GET`  | `/api/strength`  | The Strength page: PRs over time, rep-max board, block tracker. `?lift=<slug>` opens on one lift. |
 | `GET`  | `/api/log`       | The lifting log: every logged session, filterable by range, program, session name and lift; open one for every exercise, set and note. `?session=<date>&lift=<slug>` opens a session with that lift marked. See "The lifting log". |
+| `GET`  | `/api/lifts/evaluation?session=<id>` | One session against everything before it: per exercise the last time and the 6-month, 12-month and all-time bests at the same weight, a rating, standouts, and duration / heart rate / recovery read into a diagnosis. Without `session`, the latest. See "Evaluating a session". |
 | `GET`  | `/api/lifts/sessions` | Every logged session with its exercises and sets, newest first (`?from=&to=&program=&title=&lift=` narrow it), plus the watch's strength recordings on those days. `?index=1`: only `{ id, date, program, title }` each. |
 | `GET`  | `/api/recovery`  | The Recovery page: sleep, resting HR and HRV against training load. |
 | `GET`  | `/api/map`       | The Routes page: every GPS track, home as the hero and each place away as a card. |
@@ -587,7 +588,48 @@ session's id is its date (one per day so far); a second session on the same day 
   table's dates and the from-the-logs rep-max cells; PR-log entries have no session to open.
   A date with no session opens the nearest one with that lift, and says so. A strength
   workout on the Workouts page links to its day's session at the top of its detail (it reads
-  `/api/lifts/sessions?index=1`, the sessions without their sets).
+  `/api/lifts/sessions?index=1`, the sessions without their sets) and, open, shows the session
+  itself — the same view (`public/app-assets/lift-session.js`), fetched for that day only.
+  `?evaluate=1` beside `session` opens the session with its evaluation showing.
+
+### Evaluating a session
+
+Every session — in the lifting log, under a strength workout on the Workouts page, and the
+newest on the dashboard's "Last lift" card — has an **Evaluate workout** button. It asks
+`/api/lifts/evaluation` (`src/domain/sessionEvaluation.ts`) to compare the session with
+everything logged before it.
+
+- **What is one lift.** `slug|notch`: notch 1 and notch 2 of the incline are two lifts, never
+  compared with each other. Accessories resolve to a slug of their own name, so they match
+  by name. The PR log (no notches) joins the plain lift's history; every imported program
+  back to 2011 is in the sessions.
+- **Four windows.** The last time the lift was done (whatever the session was called), and
+  the best of the previous 6 months, 12 months and all time.
+- **Compared as done.** First, reps at the day's working weight (its heaviest): the best
+  single set, and the total over the first *N* sets where *N* is today's number of sets there,
+  so three sets are never weighed against two. Then the estimated 1RM from the written sets,
+  as a percentage of the window's best. Reps in reserve are mentioned, never added. Rest-pause
+  and myo mini-sets are left out. Weighted pull-ups compare on added load and get no 1RM;
+  assisted ones, where less is better, are never called heavier.
+- **A weight not used before** is compared with the nearest weight: the lift's rep curve
+  (personal where the rep-max board supports one, else Wendler) says how many reps the
+  earlier set predicts at today's weight, and the outcome is better or worse than that by a
+  rep or more. Heavier than anything in six months is said so.
+- **Outcome per lift**, against last time: up, held, down, or a record when it beats every
+  earlier set of a window at that weight (and no heavier set had as many reps), beats the
+  window's best 1RM, or is the heaviest yet.
+- **Rating** is performance only: the mean of the per-lift scores (record +2, up +1, held 0,
+  down −1, down by 15% or more −2; first times left out), banded Excellent ≥0.9, Good ≥0.35,
+  On par, Below par >−0.9, Poor.
+- **Context is kept apart** and read by rules (`diagnose`), never blended into the rating:
+  the watch's duration and average heart rate against the median of the last six recordings
+  of the same session name (else of the last 90 days), and that morning's recovery band from
+  readiness. Numbers down, shorter than 85% of usual and heart rate 5 bpm lower or more →
+  "looks rushed"; down with recovery below usual → "off day"; down while longer or harder on
+  the heart → "hard work for less"; same numbers in less time → "efficient".
+- **Blocks.** Notes that start with an elapsed time (`8:55`, `44:30 -a`, `1:02:30`) cut the
+  session into blocks; each lift shows how long its block took, beside last time's. A drop
+  in a block much shorter than last time's says "less rest?".
 
 ## Recovery
 
@@ -961,7 +1003,7 @@ about the data directly — "how did my BJJ volume this autumn compare with last
 stateless, with plain JSON responses (no SSE, no sessions), which suits Flex Consumption:
 any instance can answer any request.
 
-Eleven tools, every one read-only and each a thin wrapper that runs an existing GET
+Twelve tools, every one read-only and each a thin wrapper that runs an existing GET
 handler in-process, so the numbers match the dashboard's:
 
 | Tool | Endpoint it runs |
@@ -971,6 +1013,7 @@ handler in-process, so the numbers match the dashboard's:
 | `get_weekly_goals` | `/api/weekly` |
 | `get_body_weight` | `/api/bodyweight` |
 | `get_lifts` | `/api/lifts`, narrowed by `lift` / `since` (the full response is ~130 KB) |
+| `evaluate_lift_session` | `/api/lifts/evaluation` (`session`, default the latest) — see "Evaluating a session" |
 | `get_recovery` | `/api/recovery/data` (default 30 days) |
 | `get_readiness` | `/api/recovery/readiness` |
 | `get_patterns` | `/api/recovery/patterns` |

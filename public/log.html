@@ -124,41 +124,10 @@ tr.detail > td { padding: 2px 0 22px; }
 .sess-nav a:hover, .sess-nav button:hover { background: var(--hover-wash); color: var(--text-primary); }
 .sess-nav a:focus-visible, .sess-nav button:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; }
 .sess-nav [aria-disabled="true"] { opacity: .45; pointer-events: none; }
-.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px 20px; margin: 0 0 14px; }
-.facts dt { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; }
-.facts dd { margin: 2px 0 0; font-variant-numeric: tabular-nums; } .facts dd small { color: var(--text-muted); font-size: 12px; margin-left: 4px; } .facts dd a { color: var(--series-1); }
-.notes { white-space: pre-wrap; margin: 0 0 14px; padding: 8px 10px; border-left: 2px solid var(--axis); color: var(--text-secondary); font-size: 13px; }
-.ex-list { list-style: none; margin: 0; padding: 0; counter-reset: ex; }
-.ss-group { list-style: none; border: 1px solid var(--axis); border-radius: 8px; margin: 8px 0; padding: 0 4px 2px; }
-.ss-group > .ex-list > .ex:first-child { border-top: 0; }
-.ss-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); padding: 8px 6px 0; }
-.ex-list > .ss-group + .ex { border-top: 0; }
-.ex { display: grid; grid-template-columns: 26px minmax(0, 1.3fr) minmax(0, 1.6fr) minmax(0, 1.1fr); gap: 4px 16px; padding: 10px 6px; border-top: 1px solid var(--border); border-radius: 6px; }
-.ex.target { background: var(--hover-wash); box-shadow: inset 3px 0 0 var(--series-1); }
-.ex .n { color: var(--text-muted); font-size: 12px; font-variant-numeric: tabular-nums; padding-top: 1px; }
-.ex .name { font-weight: 500; } .ex .name small { display: block; font-weight: 400; color: var(--text-muted); font-size: 12px; }
-.ex .name a { color: inherit; text-decoration: none; } .ex .name a:hover { color: var(--series-1); text-decoration: underline; }
-.sets { display: flex; flex-wrap: wrap; gap: 4px; align-content: flex-start; }
-.set { font-size: 12px; font-variant-numeric: tabular-nums; border: 1px solid var(--border); background: var(--surface-1); border-radius: 6px; padding: 2px 7px; white-space: nowrap; }
-.set.top { border-color: var(--series-1); }
-.set.assumed { color: var(--text-muted); border-style: dashed; }
-.set.sub { color: var(--text-secondary); background: var(--hover-wash); }
-.set sup { font-size: 9px; color: var(--text-muted); margin-left: 2px; }
-.ex .meta { font-size: 12px; color: var(--text-secondary); display: flex; flex-direction: column; gap: 2px; }
-.ex .meta .k { color: var(--text-muted); }
-.ex .meta .up { color: var(--status-good); } .ex .meta .down { color: var(--status-bad); }
-.ex .ex-notes { grid-column: 2 / -1; font-size: 12px; color: var(--text-secondary); display: flex; flex-direction: column; gap: 2px; }
-.ex .ex-notes .k { color: var(--text-muted); }
-.legend-line { margin-top: 12px; font-size: 12px; color: var(--text-muted); display: flex; gap: 6px 16px; flex-wrap: wrap; align-items: center; }
-.legend-line .set { font-size: 11px; }
-.sess-foot { margin-top: 12px; font-size: 12px; color: var(--text-muted); }
 .more { display: flex; justify-content: center; margin-top: 14px; }
 .banner { font-size: 13px; color: var(--text-secondary); background: var(--hover-wash); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; margin: 0 0 14px; }
 @media (max-width: 760px) {
   .opt { display: none; }
-  .ex { grid-template-columns: 22px minmax(0, 1fr); }
-  .ex .sets, .ex .meta, .ex .ex-notes { grid-column: 2; }
-  .ex .meta { flex-direction: row; flex-wrap: wrap; gap: 2px 12px; }
   input[type="search"] { width: 100%; } .filter-set.grow { flex: 1 1 100%; }
 }
 </style>
@@ -170,6 +139,7 @@ tr.detail > td { padding: 2px 0 22px; }
 <script src="/api/app-assets/app-shell.js" defer></script>
 <script src="/api/app-assets/notifications.js" defer></script>
 <script src="/api/app-assets/nav.js" defer></script>
+<script src="/api/app-assets/lift-session.js"></script>
 <div class="wrap">
   <div id="gate" class="gate" hidden>
     <h2>API key</h2><p>Same key as the dashboard. Kept in this browser only.</p>
@@ -216,7 +186,7 @@ tr.detail > td { padding: 2px 0 22px; }
 const KEY_STORAGE = "workout-tracker.apiKey", THEME_STORAGE = "workout-tracker.theme";
 const PAGE = 60;
 /* Filters live in the URL, so any view — and any open session — is a link. */
-const state = { notice: "", key: "", all: [], recordings: {}, range: "365", from: "", to: "", program: "", title: "", lift: "", query: "", shown: PAGE, open: new Set(), target: "", targetLift: "" };
+const state = { notice: "", key: "", all: [], recordings: {}, range: "365", from: "", to: "", program: "", title: "", lift: "", query: "", shown: PAGE, open: new Set(), target: "", targetLift: "", evaluate: false };
 function readStored(n) { try { return localStorage.getItem(n) ?? ""; } catch { return ""; } }
 function writeStored(n, v) { try { v ? localStorage.setItem(n, v) : localStorage.removeItem(n); } catch {} }
 
@@ -256,7 +226,6 @@ function lastTime(session, e) {
   const prev = prevOf.get(session.id); if (!prev) return undefined;
   return prev.exercises.find((x) => exerciseKey(x) === exerciseKey(e)) ?? prev.exercises.find((x) => x.lift.slug === e.lift.slug && (x.variant ?? "") === (e.variant ?? ""));
 }
-const loadOf = (t) => (t ? (t.kg === "bw" ? 0 : t.kg) : undefined);
 
 /* ---- filtering ---- */
 function rangeBounds() {
@@ -392,7 +361,7 @@ function renderList() {
 
 function toggle(id) {
   if (state.open.has(id)) state.open.delete(id); else state.open.add(id);
-  state.target = state.open.has(id) ? id : ""; if (!state.open.has(id)) state.targetLift = "";
+  state.target = state.open.has(id) ? id : ""; state.evaluate = false; if (!state.open.has(id)) state.targetLift = "";
   writeUrl(); renderList();
 }
 
@@ -419,83 +388,8 @@ function renderDetail(s) {
       navBtn(`← Previous ${s.title}`, prev, prev ? fmtDate(prev.date, { day: "numeric", month: "short", year: "numeric" }) : "The first one"),
       navBtn(`Next ${s.title} →`, next, next ? fmtDate(next.date, { day: "numeric", month: "short", year: "numeric" }) : "The latest one"), copy)));
 
-  // Facts: the totals, and the watch's recording of the day when there is one.
-  const facts = el("dl", { class: "facts" });
-  const fact = (k, v, small) => facts.append(el("div", {}, el("dt", { text: k }), el("dd", {}, v, small ? el("small", { text: small }) : null)));
-  fact("Exercises", `${s.totals.exercises}`); fact("Working sets", `${s.totals.sets}`, `${s.totals.reps} reps`);
-  if (s.totals.volumeKg) fact("Volume", tonnes(s.totals.volumeKg), "external load");
-  for (const rec of state.recordings[s.date] ?? []) {
-    const link = el("a", { href: `/api/history#${encodeURIComponent(rec.id)}`, text: formatDuration(rec.durationSeconds) });
-    fact("Watch recording", link, `${new Date(rec.startedAt).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}${rec.averageHeartRate ? ` · avg ${Math.round(rec.averageHeartRate)} bpm` : ""}${rec.effort ? ` · effort ${rec.effort}` : ""}`);
-  }
-  wrap.append(facts);
-  if (s.notes.length) wrap.append(el("p", { class: "notes", text: s.notes.join("\n") }));
-
-  const ol = el("ol", { class: "ex-list" });
-  s.exercises.forEach((e, i) => {
-    const top = e.top, last = lastTime(s, e), lastTop = last?.top;
-    const isTarget = state.target === s.id && state.targetLift && e.lift.slug === state.targetLift;
-    // Main lifts link to their chart on the Strength page; accessories are not charted there.
-    const name = el("div", { class: "name", title: [e.sourceFile, e.sourceCells].filter(Boolean).join(" — ") },
-      e.lift.family !== "other" && e.lift.slug !== "assisted-pull-up" ? el("a", { href: `/api/strength?lift=${encodeURIComponent(e.lift.slug)}`, title: `${e.lift.label} on the Strength page`, text: e.exercise }) : e.exercise);
-    const sub = [e.lift.label !== e.exercise ? e.lift.label : "", e.variant ? `notch ${e.variant}` : ""].filter(Boolean).join(" · ");
-    if (sub) name.append(el("small", { text: sub }));
-    // Sets as chips, the top set outlined; prescribed-only sets dashed, flags as superscripts.
-    const sets = el("div", { class: "sets", "aria-label": "Sets" });
-    let topMarked = false;
-    for (const x of e.sets) {
-      const flags = [x.restPause ? "rp" : "", x.myo ? "myo" : "", x.uncertain ? "?" : ""].filter(Boolean).join(" ");
-      const isTop = !topMarked && top && !x.assumed && x.kg === top.kg && x.reps === top.reps;
-      if (isTop) topMarked = true;
-      const chip = el("span", { class: `set${isTop ? " top" : ""}${x.assumed ? " assumed" : ""}${x.restPause || x.myo ? " sub" : ""}`, title: x.assumed ? "Prescribed by the program, not written down" : x.restPause ? "Rest-pause mini-set" : x.myo ? "Myo-rep match set" : x.uncertain ? "Written with ~ or ? — not sure" : isTop ? "Top set" : null }, setText(x));
-      if (flags) chip.append(el("sup", { text: flags }));
-      sets.append(chip);
-    }
-    if (!e.sets.length) sets.append(el("span", { class: "set assumed", text: e.written ?? "no sets written" }));
-    const meta = el("div", { class: "meta" });
-    const line = (k, v, cls) => meta.append(el("span", {}, el("span", { class: "k", text: `${k} ` }), el("span", { class: cls, text: v })));
-    // The top set is the one implying the highest 1RM, as on the Strength page; a bodyweight lift's is added load.
-    if (top?.e1rm !== undefined) {
-      const added = top.loadKg !== undefined;
-      const value = `${added ? (top.e1rm < 0 ? "−" : "+") : ""}${Math.abs(top.e1rm).toFixed(1)} kg`;
-      const how = top.estimator === "personal" ? "your rep curve" : "Wendler";
-      meta.append(el("span", { title: `From ${setText(top)}${e.rir ? ` read as ${top.reps + e.rir} reps (${e.rir} RIR)` : ""}, ${how}${added ? "; added load, body excluded" : ""}` },
-        el("span", { class: "k", text: "e1RM " }), el("span", { text: value }), el("span", { class: "k", text: ` · ${how}` })));
-    }
-    if (e.rir !== undefined) line("RIR", `${e.rir}`);
-    if (e.volumeKg) line("Volume", `${Math.round(e.volumeKg)} kg`);
-    if (last) {
-      // Compared on the estimated 1RM where both have one: more reps at a little less weight can be progress.
-      const both = top?.e1rm !== undefined && lastTop?.e1rm !== undefined;
-      const a = both ? top.e1rm : loadOf(top), b = both ? lastTop.e1rm : loadOf(lastTop);
-      let cls = "", arrow = "";
-      if (a !== undefined && b !== undefined) { const d = Math.round((a - b) * 10) / 10; if (d > 0 || (d === 0 && !both && top.reps > lastTop.reps)) { cls = "up"; arrow = " ▲"; } else if (d < 0 || (d === 0 && !both && top.reps < lastTop.reps)) { cls = "down"; arrow = " ▼"; } else arrow = " ="; }
-      line("Last time", `${lastTop ? setText(lastTop) : last.sets.map(setText).join(", ")}${arrow}`, cls);
-    }
-    const notes = el("div", { class: "ex-notes" });
-    const note = (k, v) => notes.append(el("span", {}, k ? el("span", { class: "k", text: `${k}: ` }) : null, v));
-    if (e.replaced) note("Instead of", e.replaced);
-    if (e.goal) note("Goal", e.goal);
-    for (const n of e.notes) note("", n);
-    if (e.written) note("As written", e.written);
-    const item = el("li", { class: `ex${isTarget ? " target" : ""}`, "data-lift": e.lift.slug },
-      el("span", { class: "n", text: `${i + 1}` }), name, sets, meta, notes.childElementCount ? notes : null);
-    // A superset is boxed as the log boxes it: consecutive exercises sharing a letter, one frame.
-    const prevE = s.exercises[i - 1];
-    if (e.superset && prevE?.superset === e.superset) ol.lastElementChild.querySelector("ol").append(item);
-    else if (e.superset) {
-      const members = s.exercises.filter((x) => x.superset === e.superset).length;
-      ol.append(el("li", { class: "ss-group", "aria-label": `Superset ${e.superset}` },
-        el("div", { class: "ss-label", text: `Superset ${e.superset} · ${members} exercises, done back to back` }), el("ol", { class: "ex-list" }, item)));
-    } else ol.append(item);
-  });
-  wrap.append(ol);
-  wrap.append(el("div", { class: "legend-line" },
-    el("span", { class: "set top", text: "100 × 5" }), "top set — the highest estimated 1RM",
-    el("span", { class: "set assumed", text: "100 × 5" }), "prescribed, not written",
-    el("span", { class: "set sub" }, "40 × 5", el("sup", { text: "rp" })), "rest-pause / myo",
-    el("span", { text: "▲ ▼ the top set's e1RM against the previous session of the same name" })));
-  if (s.sourceFile) wrap.append(el("div", { class: "sess-foot", text: `From ${s.sourceFile} — hover an exercise for its cells.` }));
+  // Everything below the head is the shared session view, as the Workouts page shows it too.
+  wrap.append(LiftSession.render(s, { recordings: state.recordings[s.date] ?? [], lastTime, targetLift: s.id === state.target ? state.targetLift : "", apiKey: state.key, evaluateOpen: state.evaluate && s.id === state.target }));
   return wrap;
 }
 
@@ -511,6 +405,7 @@ function writeUrl() {
   if (state.query) p.set("q", state.query);
   if (state.target) p.set("session", state.target);
   if (state.target && state.targetLift) p.set("highlight", state.targetLift);
+  if (state.target && state.evaluate) p.set("evaluate", "1");
   history.replaceState(null, "", u.pathname + u.search + u.hash);
 }
 /* `?session=2026-11-28&lift=squat` from another page: open that session, mark that lift. */
@@ -521,6 +416,8 @@ function readUrl() {
   state.program = p.get("program") ?? ""; state.title = p.get("title") ?? ""; state.query = p.get("q") ?? "";
   document.getElementById("search").value = state.query;
   const session = p.get("session");
+  // `?session=…&evaluate=1` (the dashboard's card) opens the session with its evaluation showing.
+  state.evaluate = !!session && p.get("evaluate") === "1";
   if (session) {
     state.target = session;
     // On a deep link `lift` names the lift to mark, not a filter; `highlight` is how this page writes it back.
@@ -572,7 +469,7 @@ async function load() {
 
 /* A filter change starts the list from the top; only a jump keeps a session opened and marked. */
 function changed({ keepOpen = false } = {}) {
-  if (!keepOpen) { state.shown = PAGE; state.target = ""; state.targetLift = ""; state.notice = ""; }
+  if (!keepOpen) { state.shown = PAGE; state.target = ""; state.targetLift = ""; state.notice = ""; state.evaluate = false; }
   renderControls(); renderList(); writeUrl();
 }
 

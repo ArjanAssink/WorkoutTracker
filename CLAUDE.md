@@ -97,7 +97,7 @@ src/storage/    workoutRepository (PK me|YYYY-MM), bodyWeightRepository (PK me|Y
                 milestoneRepository (PK me|milestones, RK <week>|<key>)
 src/functions/  thin HTTP wiring; routePrefix is "" so every route carries api/ explicitly
 public/         index.html (dashboard), workouts.html (/api/history), strength.html, log.html (/api/log), recovery.html,
-                map.html; app-assets/notifications.js is the bell + panel every page loads, app-assets/nav.js the
+                map.html; app-assets/lift-session.js is one lifting session + its evaluation, shared by three pages; app-assets/notifications.js is the bell + panel every page loads, app-assets/nav.js the
                 page links (inline when wide, hamburger ≤860px) and the dark-mode switch — standalone, no build
 scripts/        the CLIs above, preview server, OIDC setup, dev/screenshot.cjs
 ```
@@ -200,11 +200,20 @@ against every other, and relabelling a slug changes identity.
    here (no Swift toolchain) — the user's Xcode build is the first compile.
 
 7. **MCP server is live in code** (2026-11-29): `src/mcp/protocol.ts` (stateless JSON-RPC,
-   Streamable HTTP without SSE), `src/mcp/tools.ts` (eleven read-only tools), wired in
+   Streamable HTTP without SSE), `src/mcp/tools.ts` (twelve read-only tools), wired in
    `src/functions/mcp.ts`, which runs the existing GET handlers in-process. Auth: token in
    the path (`api/mcp/<token>`, for claude.ai connectors) or a bearer header; the token is
    `MCP_TOKEN` else HMAC of the ingest key. `GET /api/mcp-url` hands out the URL. README
    "Asking Claude (MCP)". Open: OAuth would let the URL carry no secret.
+
+8. **Session evaluation** (2026-12-01): `domain/sessionEvaluation.ts`, `GET /api/lifts/evaluation`,
+   MCP `evaluate_lift_session`. Per lift (`slug|notch`) the last time + 6 m / 12 m / all-time
+   bests at the same weight, compared as done (RIR noted, never added); a performance-only
+   rating and a separate rule-based diagnosis from duration, HR and recovery. The session view
+   moved to `public/app-assets/lift-session.js`, shared by the lifting log, the Workouts page
+   (strength workouts show their logged session) and the dashboard's "Last lift" card. Nav
+   says "Lifting log". README "Evaluating a session". Open: thresholds (85% duration, 5 bpm,
+   rating bands) are first guesses, not yet checked against the person's history.
 
 ## Working agreements
 

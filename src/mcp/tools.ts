@@ -247,6 +247,25 @@ export function buildTools(api: ApiCall): Tool[] {
       },
     },
     {
+      name: "evaluate_lift_session",
+      title: "Evaluate a lifting session",
+      description:
+        "One logged lifting session against everything before it: per exercise (each bench notch a lift of its own, accessories by name) the last time, " +
+        "and the best at the same weight in 6 months, 12 months and all time (PR log and every imported program), with the estimated 1RM as a % of the best; " +
+        "a performance rating (mean of per-lift outcomes), standouts, and the watch's duration and heart rate against the usual for that session, read into a diagnosis such as 'looks rushed'. " +
+        "Compared as done: reps in reserve are noted, not added.",
+      inputSchema: {
+        type: "object",
+        properties: { session: { type: "string", description: "Session id: YYYY-MM-DD, or YYYY-MM-DD~label when two share a day. Default: the latest session." } },
+        additionalProperties: false,
+      },
+      async call(args) {
+        const session = str(args, "session");
+        if (session && !/^\d{4}-\d{2}-\d{2}(~[a-z0-9-]+)?$/.test(session)) throw new ToolArgumentError("'session' must be YYYY-MM-DD or YYYY-MM-DD~label");
+        return text(unwrap(await api("api/lifts/evaluation", session ? { session } : {})));
+      },
+    },
+    {
       name: "get_recovery",
       title: "Recovery (sleep, HRV, resting HR)",
       description:

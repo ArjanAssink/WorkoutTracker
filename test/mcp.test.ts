@@ -67,6 +67,15 @@ describe("MCP protocol", () => {
     expect(reply.body).toMatchObject({ result: { isError: true } });
     expect(calls).toHaveLength(0);
   });
+
+  it("evaluates a lifting session by id, the latest without one", async () => {
+    const { api: spy, calls } = fakeApi({ "api/lifts/evaluation": { sessionId: "2026-12-01" } });
+    await handleMcpBody(rpc("tools/call", { name: "evaluate_lift_session", arguments: { session: "2026-12-01" } }), server(spy));
+    await handleMcpBody(rpc("tools/call", { name: "evaluate_lift_session", arguments: {} }), server(spy));
+    expect(calls).toEqual([{ path: "api/lifts/evaluation", query: { session: "2026-12-01" } }, { path: "api/lifts/evaluation", query: {} }]);
+    const bad = await handleMcpBody(rpc("tools/call", { name: "evaluate_lift_session", arguments: { session: "today" } }), server(spy));
+    expect(bad.body).toMatchObject({ result: { isError: true } });
+  });
 });
 
 describe("MCP tools", () => {

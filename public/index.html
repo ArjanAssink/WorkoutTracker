@@ -373,6 +373,7 @@ body > #app-force-refresh { position:fixed; z-index:10000; right:max(16px,env(sa
 <script src="/api/app-assets/app-shell.js" defer></script>
 <script src="/api/app-assets/notifications.js" defer></script>
 <script src="/api/app-assets/nav.js" defer></script>
+<script src="/api/app-assets/lift-session.js"></script>
 <div class="wrap">
 
   <div id="gate" class="gate" hidden>
@@ -437,6 +438,16 @@ body > #app-force-refresh { position:fixed; z-index:10000; right:max(16px,env(sa
         <div class="tile" id="readiness-load"></div>
       </div>
       <p class="note" style="margin:10px 0 0">Recovery is last night’s rating (sleep, HRV, resting HR, wake-ups, breathing, temperature against your baselines) compared with your previous 60 nights. Load is the last 7 days against the last 42, exponentially weighted. They are kept as two numbers: hard training already shows up in HRV and resting HR.</p>
+    </section>
+
+    <section class="card" id="last-lift" aria-labelledby="last-lift-heading" hidden>
+      <div class="card-head">
+        <h2 id="last-lift-heading">Last lift</h2>
+        <span class="note" id="last-lift-date"></span>
+        <span class="spacer"></span>
+        <a class="link" href="/api/log">Lifting log</a>
+      </div>
+      <div id="last-lift-body"></div>
     </section>
 
     <div id="kpis" class="kpis"></div>
@@ -1904,6 +1915,23 @@ async function loadReadiness() {
   renderReadiness();
 }
 
+/* Last lift: the newest logged session, evaluated against everything before it (shared view in lift-session.js). */
+let lastLiftLoad = 0;
+async function loadLastLift() {
+  if (Date.now() - lastLiftLoad < 5 * 60_000 || !window.LiftSession) return;
+  lastLiftLoad = Date.now();
+  const card = document.getElementById("last-lift");
+  try {
+    const ev = await LiftSession.fetchEvaluation(undefined, state.key);
+    document.getElementById("last-lift-date").textContent = `${fmtDay(ev.date)} · ${ev.title}`;
+    document.getElementById("last-lift-body").replaceChildren(LiftSession.card(ev, `/api/log?session=${encodeURIComponent(ev.sessionId)}&evaluate=1`));
+    card.hidden = false;
+  } catch {
+    lastLiftLoad = 0;
+    card.hidden = true;
+  }
+}
+
 function localToday() {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -2039,6 +2067,7 @@ async function load() {
   errorBox.hidden = true;
 
   loadReadiness();
+  loadLastLift();
   try {
     const scope = state.activity ? { activityType: state.activity } : {};
     const range = rangeParams();
