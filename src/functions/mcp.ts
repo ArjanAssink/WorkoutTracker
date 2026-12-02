@@ -1,19 +1,10 @@
-import { app, HttpRequest, type HttpHandler, type HttpResponseInit, type InvocationContext } from "@azure/functions";
+import { app, type HttpRequest, type HttpResponseInit, type InvocationContext } from "@azure/functions";
 import { config } from "../config/index.js";
 import { presentedKey, secretMatches } from "../http/auth.js";
 import { json, ok, unauthorised } from "../http/responses.js";
 import { handleMcpBody, type McpServer } from "../mcp/protocol.js";
-import { buildTools, SERVER_INSTRUCTIONS, type ApiCall } from "../mcp/tools.js";
-import { bodyWeight } from "./bodyWeight.js";
-import { getLifts } from "./getLifts.js";
-import { liftEvaluation, liftSessions } from "./liftSessions.js";
-import { getSummary } from "./getSummary.js";
-import { getWeekly } from "./getWeekly.js";
-import { listNotifications } from "./notifications.js";
-import { listWorkouts } from "./listWorkouts.js";
-import { patternsHttp } from "./patterns.js";
-import { readinessData, recoveryData } from "./recovery.js";
-import { listTags, workoutHeartRate } from "./workoutDetail.js";
+import { buildTools, SERVER_INSTRUCTIONS } from "../mcp/tools.js";
+import { inProcessApi } from "./inProcessApi.js";
 
 /**
  * `POST /api/mcp/<token>`  the MCP server (Streamable HTTP, stateless, JSON responses) —
@@ -24,43 +15,9 @@ import { listTags, workoutHeartRate } from "./workoutDetail.js";
  *                          Claude Code, `claude mcp add --transport http … --header …`
  * `GET  /api/mcp-url`      the connector URL, for whoever holds the ingest key
  *
- * Every tool runs an existing GET handler in-process, so the MCP view can never drift from
- * the dashboard's. Only GET handlers are wired: nothing reachable from here writes.
+ * Every tool runs an existing GET handler in-process (`inProcessApi.ts`), so the MCP view can
+ * never drift from the dashboard's. Only GET handlers are wired: nothing reachable from here writes.
  */
-
-const HANDLERS: Record<string, HttpHandler> = {
-  "api/summary": getSummary,
-  "api/workouts": listWorkouts,
-  "api/weekly": getWeekly,
-  "api/bodyweight": bodyWeight,
-  "api/lifts": getLifts,
-  "api/lifts/sessions": liftSessions,
-  "api/lifts/evaluation": liftEvaluation,
-  "api/recovery/data": recoveryData,
-  "api/recovery/readiness": readinessData,
-  "api/recovery/patterns": patternsHttp,
-  "api/workouts/heartrate": workoutHeartRate,
-  "api/workouts/tags": listTags,
-  "api/notifications": listNotifications,
-};
-
-function inProcessApi(origin: string, context: InvocationContext): ApiCall {
-  return async (path, query) => {
-    const handler = HANDLERS[path];
-    if (!handler) throw new Error(`No handler for ${path}`);
-    const url = `${origin}/${path}?${new URLSearchParams(query).toString()}`;
-    const request = new HttpRequest({ url, method: "GET", headers: { "x-api-key": config().ingestApiKey } });
-    const response = (await handler(request, context)) as HttpResponseInit;
-    const status = response.status ?? 200;
-    if (response.jsonBody !== undefined) return { status, body: response.jsonBody };
-    const raw = typeof response.body === "string" ? response.body : "";
-    try {
-      return { status, body: raw ? JSON.parse(raw) : null };
-    } catch {
-      return { status, body: { error: raw.slice(0, 200) } };
-    }
-  };
-}
 
 function authorised(request: HttpRequest): boolean {
   const { mcpToken, ingestApiKey } = config();

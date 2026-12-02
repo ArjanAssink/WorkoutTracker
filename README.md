@@ -1031,7 +1031,7 @@ handler in-process, so the numbers match the dashboard's:
 | `get_workout_tags` | `/api/workouts/tags` |
 | `list_notifications` | `/api/notifications` (reading does not mark anything read) |
 
-To add a tool, add a GET handler to `HANDLERS` in `src/functions/mcp.ts` and its
+To add a tool, add a GET handler to `HANDLERS` in `src/functions/inProcessApi.ts` and its
 definition to `src/mcp/tools.ts`. Never wire a write path: the token is read-only by design.
 
 ### Connecting
@@ -1067,6 +1067,40 @@ az functionapp config appsettings set -g "$AZURE_RESOURCE_GROUP" -n "$AZURE_FUNC
 ```
 
 [mcp]: https://modelcontextprotocol.io
+
+## Asking the phone (on-device model)
+
+The iOS app's **Ask** button answers the same kind of question without Claude: you speak it
+(`SpeechAnalyzer` + `SpeechTranscriber`, on the phone) and Apple's on-device model (the
+Foundation Models framework, iOS 26, Apple Intelligence) answers it. Only the data comes over
+the network, from the endpoints below; the audio and the reasoning stay on the phone.
+
+That model reads about **4,000 tokens in total** — instructions, tool definitions, the
+question, every tool result and its own answer. One MCP tool result is often bigger than
+that on its own, and a 3B model is poor at arithmetic. So the phone does not use the MCP
+tools. It uses **briefs**: `GET /api/brief/{topic}` (`x-api-key`) answers
+`{ topic, text }`, a few lines of plain text in which the server has already done the
+selecting and the maths. The model only picks a brief and phrases the answer. Briefs read
+through the same in-process handlers as the MCP tools (`inProcessApi.ts`), so the numbers are
+the dashboard's. `src/mcp/briefs.ts`; at most 40 lines each.
+
+| Topic | Parameters | What it says |
+| ----- | ---------- | ------------ |
+| `lift` | `lift` (required; spoken forms work: "pull ups", "squats") | best e1RM ever and in the last 12 months, latest 8 top sets with RIR, % of best, the 3-month change, other matching lifts |
+| `lift-sessions` | `lift`, `limit` (≤12), `from`, `to` | sessions newest first with sets (identical runs collapsed) and each session's relative rating |
+| `session` | `session` (YYYY-MM-DD, default latest) | the evaluation: rating, diagnosis, one headline per exercise |
+| `readiness` | `date` | verdict, last night's rating and its parts, acute:chronic load |
+| `weeks` | `weeks` (≤26, default 4) | verdicts per week incl. the one in progress; the streak over complete weeks, as the dashboard counts it |
+| `training` | `days` (default 28), `activity` | totals and the split by activity |
+| `workouts` | `days` (≤365, default 14), `activity`, `limit` | individual workouts, local time |
+| `weight` | `days` (default 30) | latest, 7-day averages at both ends, the change, low and high |
+| `recovery` | `days` (≤30, default 7) | per night: rating, sleep, HRV, resting HR, steps; the typical night |
+
+On the phone each topic is one Foundation Models `Tool` (`ios/WorkoutSync/AskAssistant.swift`).
+Every answer lists the briefs it read under "Data used", so a misread number shows; an answer
+that read none is flagged. To add a question type: a brief here with a test, then a tool there.
+Keep a brief short — every line costs the model room to think.
+
 
 ## How effort is scored
 
