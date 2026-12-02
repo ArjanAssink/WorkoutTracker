@@ -1196,7 +1196,9 @@ function weightTile() {
   if (pts.length === 0) return [];
   const series = weightTrend(pts);
   const last = series[series.length - 1];
-  const kg = (v) => `${Math.abs(v).toFixed(1)} kg`;
+  // Both comparisons read the same way: an arrow for the direction, then the signed change.
+  const change = (d) => Math.abs(d) < WEIGHT_STABLE_KG ? "→ stable"
+    : `${d > 0 ? "↗ +" : "↘ −"}${Math.abs(d).toFixed(1)} kg`;
 
   const when = last.date === localToday() ? "today"
     : new Date(`${last.date}T12:00:00Z`).toLocaleDateString(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
@@ -1204,14 +1206,12 @@ function weightTile() {
 
   const fortnight = weightPointBefore(series, last, WEIGHT_TREND_WEEKS * 7);
   if (fortnight) {
-    const d = last.trend - fortnight.trend;
-    lines.push(`2 weeks: ${Math.abs(d) < WEIGHT_STABLE_KG ? "→ stable" : d > 0 ? `↗ up ${kg(d)}` : `↘ down ${kg(d)}`}`);
+    lines.push(`2 weeks: ${change(last.trend - fortnight.trend)}`);
   }
 
   const earlier = [...series].reverse().find((p) => p.date <= new Date(Date.parse(`${last.date}T00:00:00Z`) - 30 * DAY_MS).toISOString().slice(0, 10));
   if (earlier) {
-    const delta = last.trend - earlier.trend;
-    lines.push(`30 days: ${delta >= 0 ? "+" : "−"}${kg(delta)}`);
+    lines.push(`30 days: ${change(last.trend - earlier.trend)}`);
   }
   return [{ label: "Weight · 7-day avg", value: last.trend.toFixed(1), unit: "kg", sub: lines }];
 }
