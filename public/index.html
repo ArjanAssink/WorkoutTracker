@@ -2358,7 +2358,18 @@ init();
     chip.setAttribute("aria-label", `${chip.textContent}. Open sync settings`);
   }
   chip.addEventListener("click", () => handler.postMessage({ action: "openSync" }));
-  addEventListener("workout-sync-native", render);
+  // The native sync sheet covers the web view without hiding it, so no visibilitychange
+  // fires when it closes: a sync that just delivered data (this morning's weight, a
+  // workout) would leave the page showing what it loaded before. Reload when a sync
+  // completes successfully with a newer stamp than the one the page last saw.
+  let seenSuccess = window.workoutSyncNative?.lastSuccess ?? null;
+  function reloadAfterSync() {
+    const s = window.workoutSyncNative;
+    if (!s || s.syncing || !s.lastSuccess || s.lastSuccess === seenSuccess) return;
+    seenSuccess = s.lastSuccess;
+    if (state.key && !document.querySelector("dialog[open]")) load();
+  }
+  addEventListener("workout-sync-native", () => { render(); reloadAfterSync(); });
   setInterval(render, 60000);
   render();
 })();
