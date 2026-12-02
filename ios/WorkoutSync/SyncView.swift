@@ -39,16 +39,17 @@ struct SyncView: View {
                             }
                         }
                         .disabled(sync.syncing)
-                        if let result = sync.lastResult {
-                            Text(result).foregroundStyle(.secondary)
+                        SyncStatusView(latest: sync.history.first, lastSuccess: sync.lastSuccess)
+                        if let notice = sync.notice {
+                            Text(notice).font(.footnote).foregroundStyle(.secondary)
                         }
                         NavigationLink("Check against the server") {
                             SyncCheckView(settings: settings)
                         }
-                        if let when = sync.lastSuccess {
-                            Text("Last successful sync \(when.formatted(.relative(presentation: .named)))")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
+                    }
+                    if !sync.history.isEmpty {
+                        Section("Recent syncs") {
+                            ForEach(sync.history) { SyncAttemptRow(attempt: $0) }
                         }
                     }
                 }
@@ -117,6 +118,54 @@ struct SyncView: View {
         let version = info?["CFBundleShortVersionString"] as? String ?? "?"
         let number = info?["CFBundleVersion"] as? String ?? "?"
         return "\(version) (\(number))"
+    }
+}
+
+/// One line on where sync stands, read from the latest attempt only: green when it
+/// succeeded, red with the reason when it failed and nothing has succeeded since.
+private struct SyncStatusView: View {
+    let latest: SyncAttempt?
+    let lastSuccess: Date?
+
+    var body: some View {
+        if let latest, !latest.ok {
+            VStack(alignment: .leading, spacing: 4) {
+                Label("Last sync failed \(latest.at.formatted(.relative(presentation: .named)))",
+                      systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.red)
+                Text(latest.summary).font(.subheadline).foregroundStyle(.secondary)
+                Text(lastSuccess.map { "Not retried successfully yet · last success \($0.formatted(.relative(presentation: .named)))" }
+                     ?? "No successful sync yet")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        } else if let latest {
+            Label("Synced \(latest.at.formatted(.relative(presentation: .named)))", systemImage: "checkmark.circle.fill")
+                .foregroundStyle(.green)
+        } else {
+            Text("Not synced yet").foregroundStyle(.secondary)
+        }
+    }
+}
+
+private struct SyncAttemptRow: View {
+    let attempt: SyncAttempt
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: attempt.ok ? "checkmark.circle.fill" : "xmark.octagon.fill")
+                .foregroundStyle(attempt.ok ? .green : .red)
+                .accessibilityLabel(attempt.ok ? "Succeeded" : "Failed")
+            VStack(alignment: .leading, spacing: 2) {
+                HStack {
+                    Text(attempt.trigger).font(.subheadline.weight(.medium))
+                    Spacer()
+                    Text(attempt.at.formatted(date: Calendar.current.isDateInToday(attempt.at) ? .omitted : .abbreviated,
+                                              time: .shortened))
+                        .font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                }
+                Text(attempt.summary).font(.footnote).foregroundStyle(.secondary)
+            }
+        }
     }
 }
 

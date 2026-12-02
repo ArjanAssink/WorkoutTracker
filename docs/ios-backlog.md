@@ -232,6 +232,23 @@ finishes or fails (8 s cap), then fades. Data still loads after that, inside the
 - *Done when:* a cold start goes logo → dashboard with no white flash and no second splash.
   *Inferred, not seen:* that the SwiftUI cover lines up exactly with iOS's launch image.
 
+### 15. Sync history, honest status, retry on unlock, failure alert — written 2026-12-02
+The sync screen said "On open sync failed: Protected health data is inaccessible" right above
+"Last successful sync 5 seconds ago": the result text was only rewritten when a sync sent
+workouts or was manual, so a quiet background success (the weigh-in) left the old failure up.
+Now `SyncEngine` keeps the last 10 attempts (`SyncAttempt`: time, trigger, ok, summary;
+`syncHistory` in UserDefaults) and every status — the screen's line, `lastFailed`, the chip's
+tooltip — reads the newest one. Quiet successes within 10 min collapse into one entry (each
+launch wakes three observers). A locked phone (`HKError.errorDatabaseInaccessible`) is logged
+as "phone locked · retries on unlock", and `protectedDataDidBecomeAvailable` retries any failed
+sync ("After unlock"). Any other failure schedules a local notification an hour out ("Phone sync
+is failing"), once per failing stretch; any success cancels it. Locked-phone failures never notify.
+- *Done when:* the screen lists recent attempts; locking the phone, adding a weight and
+  unlocking shows a locked failure then an "After unlock" success; with the server unreachable
+  (wrong URL in settings) a sync fails and the notification arrives an hour later unless a sync
+  succeeds first. *Inferred, not seen:* that `protectedDataDidBecomeAvailable` reaches a
+  suspended app (it should, when a HealthKit wake is running; otherwise "On open" catches up).
+
 ## Later (not MVP — pick by need)
 
 - **Source label.** The endpoint stamps pushes and notifications as "Health Auto Export". Let the
