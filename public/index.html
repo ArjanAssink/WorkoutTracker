@@ -206,6 +206,7 @@ select:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; 
 .tile .value { font-size: 26px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.1; }
 .tile .unit { font-size: 14px; font-weight: 400; color: var(--text-secondary); margin-left: 2px; }
 .tile .sub { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+.tile .sub + .sub { margin-top: 1px; }
 
 /* ---- Today: recovery beside training load, and the verdict that reads the pair ---- */
 .readiness-verdict { display: flex; align-items: baseline; gap: 8px; margin: 6px 0 14px; font-size: 15px; font-weight: 600; }
@@ -1176,21 +1177,43 @@ function weightTrend(points) {
   });
 }
 
+/* How the 7-day average moved over the last two weeks. Below this change it is "stable":
+   the average still carries some day-to-day noise, so smaller moves are not a direction. */
+const WEIGHT_STABLE_KG = 0.3;
+const WEIGHT_TREND_WEEKS = 2;
+
+/** The trend point at or before `days` before `last`, if one lies within four days of it. */
+function weightPointBefore(series, last, days) {
+  const target = Date.parse(`${last.date}T00:00:00Z`) - days * DAY_MS;
+  const cutoff = new Date(target).toISOString().slice(0, 10);
+  const floor = new Date(target - 4 * DAY_MS).toISOString().slice(0, 10);
+  const p = [...series].reverse().find((q) => q.date <= cutoff);
+  return p && p.date >= floor ? p : undefined;
+}
+
 function weightTile() {
   const pts = state.weights;
   if (pts.length === 0) return [];
   const series = weightTrend(pts);
   const last = series[series.length - 1];
-  const cutoff = new Date(Date.parse(`${last.date}T00:00:00Z`) - 30 * DAY_MS).toISOString().slice(0, 10);
-  const earlier = [...series].reverse().find((p) => p.date <= cutoff);
-  const delta = earlier ? last.trend - earlier.trend : undefined;
-  return [{
-    label: "Weight",
-    value: last.trend.toFixed(1), unit: "kg",
-    sub: delta !== undefined
-      ? `${delta >= 0 ? "+" : "−"}${Math.abs(delta).toFixed(1)} kg vs 30 days ago`
-      : `7-day trend · last reading ${last.kg.toFixed(1)}`,
-  }];
+  const kg = (v) => `${Math.abs(v).toFixed(1)} kg`;
+
+  const when = last.date === localToday() ? "today"
+    : new Date(`${last.date}T12:00:00Z`).toLocaleDateString(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
+  const lines = [`${when === "today" ? "Today" : `Last reading ${when}`}: ${last.kg.toFixed(1)} kg`];
+
+  const fortnight = weightPointBefore(series, last, WEIGHT_TREND_WEEKS * 7);
+  if (fortnight) {
+    const d = last.trend - fortnight.trend;
+    lines.push(`2 weeks: ${Math.abs(d) < WEIGHT_STABLE_KG ? "→ stable" : d > 0 ? `↗ up ${kg(d)}` : `↘ down ${kg(d)}`}`);
+  }
+
+  const earlier = [...series].reverse().find((p) => p.date <= new Date(Date.parse(`${last.date}T00:00:00Z`) - 30 * DAY_MS).toISOString().slice(0, 10));
+  if (earlier) {
+    const delta = last.trend - earlier.trend;
+    lines.push(`30 days: ${delta >= 0 ? "+" : "−"}${kg(delta)}`);
+  }
+  return [{ label: "Weight · 7-day avg", value: last.trend.toFixed(1), unit: "kg", sub: lines }];
 }
 
 function renderWeight() {
@@ -1749,10 +1772,10 @@ function renderKpis() {
       value.appendChild(unit);
     }
     el.append(label, value);
-    if (tile.sub) {
+    for (const line of [tile.sub ?? []].flat()) {
       const sub = document.createElement("div");
       sub.className = "sub";
-      sub.textContent = tile.sub;
+      sub.textContent = line;
       el.appendChild(sub);
     }
     return el;
