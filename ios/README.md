@@ -38,3 +38,12 @@ For a class that starts later than you put the strap on, turn on "Training start
 the time: the clock starts then. It records until you tap End in the app, however long the strap is
 out of range; if you switched the strap off earlier, choose "End at last reading".
 Don't swipe the app away mid-session: that stops Bluetooth in the background.
+
+## Asking a question (Ask)
+
+Needs iOS 26 and Apple Intelligence on (Settings → Apple Intelligence & Siri). Ask button
+bottom-left over the dashboard → tap the microphone, speak, tap again to send (or type). The
+first time, iOS downloads its English speech model, which takes a moment. The answer is worked
+out on the phone; "Data used" under it shows exactly what the server sent. "New" starts a fresh
+conversation; follow-ups otherwise keep the earlier ones in mind until the model runs out of
+room, when it starts over by itself. Backlog item 15; README "Asking the phone".

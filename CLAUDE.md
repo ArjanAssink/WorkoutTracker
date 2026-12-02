@@ -205,6 +205,12 @@ against every other, and relabelling a slug changes identity.
    the path (`api/mcp/<token>`, for claude.ai connectors) or a bearer header; the token is
    `MCP_TOKEN` else HMAC of the ingest key. `GET /api/mcp-url` hands out the URL. README
    "Asking Claude (MCP)". Open: OAuth would let the URL carry no secret.
+   **On-device Ask** (2026-12-02, iOS backlog item 15): the app answers spoken questions with
+   Apple's Foundation Models + `SpeechAnalyzer` (iOS 26; deployment target raised to 26). It
+   does not use the MCP tools — their results overflow the ~4K-token context — but **briefs**,
+   `GET /api/brief/{topic}` (`src/mcp/briefs.ts`, `functions/brief.ts`): short text with the
+   arithmetic done server-side. MCP and briefs share `functions/inProcessApi.ts`. README "Asking
+   the phone". Swift unbuilt until the user's Xcode compiles it.
 
 8. **Session evaluation** (2026-12-01): `domain/sessionEvaluation.ts`, `GET /api/lifts/evaluation`,
    MCP `evaluate_lift_session`. Per lift (`slug|notch`) the last time + 6 m / 12 m / all-time

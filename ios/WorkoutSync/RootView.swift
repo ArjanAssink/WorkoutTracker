@@ -6,6 +6,9 @@ struct RootView: View {
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var bridge: WebBridge
     @EnvironmentObject private var recorder: WorkoutRecorder
+    /// Kept here, not in the sheet, so a conversation survives closing and reopening Ask.
+    @StateObject private var assistant = Assistant()
+    @State private var askShown = false
 
     var body: some View {
         content
@@ -26,6 +29,14 @@ struct RootView: View {
                     } else {
                         RecordButton().padding(20)
                     }
+                }
+                .overlay(alignment: .bottomLeading) {
+                    if !recorder.isBusy {
+                        AskButton { askShown = true }.padding(20)
+                    }
+                }
+                .sheet(isPresented: $askShown) {
+                    AskView(assistant: assistant, onDone: { askShown = false })
                 }
                 .sheet(isPresented: $bridge.syncScreenRequested, onDismiss: bridge.loadIfNeeded) {
                     SyncView(onDone: { bridge.syncScreenRequested = false })

@@ -3,7 +3,7 @@
 name: WorkoutSync
 options:
   deploymentTarget:
-    iOS: "17.0"
+    iOS: "26.0"
   createIntermediateGroups: true
 targets:
   WorkoutSync:
@@ -36,8 +36,10 @@ targets:
         INFOPLIST_KEY_NSHealthShareUsageDescription: Reads your workouts and their heart rate so they can be sent to your own workout tracker.
         INFOPLIST_KEY_NSHealthUpdateUsageDescription: Saves the workouts you record in this app, with their heart rate, to Health.
         INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: Connects to your heart-rate strap to record a workout's heart rate.
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: Hears the question you ask about your training. Transcribed on the phone; the audio is not sent anywhere.
+        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: Turns your spoken question into text, on the phone.
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         TARGETED_DEVICE_FAMILY: "1"
-        MARKETING_VERSION: "0.5"
-        CURRENT_PROJECT_VERSION: "16"
+        MARKETING_VERSION: "0.6"
+        CURRENT_PROJECT_VERSION: "17"
         SWIFT_VERSION: "5.0"

@@ -232,6 +232,29 @@ finishes or fails (8 s cap), then fades. Data still loads after that, inside the
 - *Done when:* a cold start goes logo → dashboard with no white flash and no second splash.
   *Inferred, not seen:* that the SwiftUI cover lines up exactly with iOS's launch image.
 
+### 15. Ask by voice, answered on the phone — written 2026-12-02
+Speak a question ("how is my bench going?", "how did I sleep this week?") and get an answer
+from Apple's on-device model, with the numbers it used listed underneath. Nothing is
+bundled: speech is iOS 26's `SpeechAnalyzer`/`SpeechTranscriber` (English model downloaded by
+iOS on first use), the model is Apple Intelligence's (Foundation Models). Data comes from the
+server's briefs (`GET /api/brief/{topic}`, README "Asking the phone") — short text, because the
+model's whole context is ~4,000 tokens and it is weak at arithmetic.
+- Files: `AskSpeech.swift` (push-to-talk), `AskAssistant.swift` (session, nine tools, one per
+  brief), `AskView.swift` (the sheet; "Ask" button bottom-left over the dashboard).
+- **Deployment target raised to iOS 26** (was 17): Foundation Models and `SpeechAnalyzer` need
+  it, and the only phone is an iPhone 17 on current iOS. Needs Xcode 26.
+- New permissions: microphone (and speech recognition, declared in case `SpeechAnalyzer` asks).
+- Needs Apple Intelligence switched on (Settings → Apple Intelligence & Siri); the sheet says so
+  if it is off or the model is still downloading.
+- *Inferred, not tested* (no Swift compiler here): the exact iOS 26 API spellings
+  (`SpeechTranscriber(locale:transcriptionOptions:reportingOptions:attributeOptions:)`,
+  `AssetInventory.assetInstallationRequest`, `GenerationOptions(temperature:)`,
+  `LanguageModelSession(tools:instructions:)` with a `String`); whether the 3B model reliably
+  picks the right tool and turns "last Tuesday" into a date; how the Ask button sits next to the
+  dashboard's own controls. Expect the first Xcode build to need small fixes.
+- *Done when:* "how is my bench going?", spoken, gets an answer whose numbers match the
+  Strength page, and "Data used" under it shows the `lift` brief.
+
 ## Later (not MVP — pick by need)
 
 - **Source label.** The endpoint stamps pushes and notifications as "Health Auto Export". Let the
