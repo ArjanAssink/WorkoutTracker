@@ -2,7 +2,7 @@ import SwiftUI
 
 /// "Ask": a question by voice or keyboard, answered on the phone by Apple's model from the
 /// server's briefs. Tap the microphone to talk, tap again to send. Each answer shows the
-/// briefs it was built from, so a misread number can be checked. Backlog item 15.
+/// briefs it was built from, so a misread number can be checked. Backlog item 16.
 struct AskView: View {
     @EnvironmentObject private var settings: AppSettings
     @ObservedObject var assistant: Assistant

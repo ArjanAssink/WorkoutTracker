@@ -196,7 +196,7 @@ against every other, and relabelling a slug changes identity.
    localStorage, the in-app-only "Phone sync" chip via `window.workoutSyncNative`), 11 (sync
    check, `POST /api/sync/check`) and 12 (export parity: HR streams, routes, and raw Health
    records under `data.records` through the export's own converters, `nativeRecords.ts`)
-   await the phone; 13 (record a workout in the app from a Bluetooth strap — the OH1 for BJJ, replacing Polar Flow — saved to Health via `HKWorkoutBuilder`) was written 2026-11-27 and awaits the phone. 14 (native launch screen continued by a SwiftUI cover until the web view's first load; the web splash removed from every page) was written 2026-11-28 and awaits the phone. `ios/` is XcodeGen; run `xcodegen` after every pull. Native code is never compiled
+   await the phone; 13 (record a workout in the app from a Bluetooth strap — the OH1 for BJJ, replacing Polar Flow — saved to Health via `HKWorkoutBuilder`) was written 2026-11-27 and awaits the phone. 14 (native launch screen continued by a SwiftUI cover until the web view's first load; the web splash removed from every page) was written 2026-11-28 and awaits the phone. 15 (sync history of the last 10 attempts, status from the newest, retry on unlock, a notification when a real failure is not followed by a success within the hour) was written 2026-12-02 and awaits the phone. `ios/` is XcodeGen; run `xcodegen` after every pull. Native code is never compiled
    here (no Swift toolchain) — the user's Xcode build is the first compile.
 
 7. **MCP server is live in code** (2026-11-29): `src/mcp/protocol.ts` (stateless JSON-RPC,
@@ -205,7 +205,7 @@ against every other, and relabelling a slug changes identity.
    the path (`api/mcp/<token>`, for claude.ai connectors) or a bearer header; the token is
    `MCP_TOKEN` else HMAC of the ingest key. `GET /api/mcp-url` hands out the URL. README
    "Asking Claude (MCP)". Open: OAuth would let the URL carry no secret.
-   **On-device Ask** (2026-12-02, iOS backlog item 15): the app answers spoken questions with
+   **On-device Ask** (2026-12-02, iOS backlog item 16): the app answers spoken questions with
    Apple's Foundation Models + `SpeechAnalyzer` (iOS 26; deployment target raised to 26). It
    does not use the MCP tools — their results overflow the ~4K-token context — but **briefs**,
    `GET /api/brief/{topic}` (`src/mcp/briefs.ts`, `functions/brief.ts`): short text with the

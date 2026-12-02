@@ -4,7 +4,7 @@ import Speech
 
 /// Push-to-talk speech to text, on the phone: iOS 26's `SpeechAnalyzer` with a
 /// `SpeechTranscriber` module. The audio never leaves the device; the English model is
-/// downloaded by iOS once (`AssetInventory`) and shared with other apps. Backlog item 15.
+/// downloaded by iOS once (`AssetInventory`) and shared with other apps. Backlog item 16.
 @MainActor
 final class SpeechInput: ObservableObject {
     /// What has been heard so far: the settled text plus the guess still being revised.

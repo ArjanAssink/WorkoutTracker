@@ -1,6 +1,19 @@
 import Foundation
 import HealthKit
 import UIKit
+import UserNotifications
+
+/// One sync attempt, as the sync screen lists it.
+struct SyncAttempt: Codable, Identifiable, Equatable {
+    var id: Date { at }
+    let at: Date
+    /// "Manual", "On open", "Background", "After unlock", "Recorded".
+    let trigger: String
+    let ok: Bool
+    /// Workouts sent; 0 for a failure or a quiet sync.
+    let sent: Int
+    let summary: String
+}
 
 /// Sends new workouts to the backend. Backlog item 6.
 ///
@@ -11,10 +24,19 @@ import UIKit
 @MainActor
 final class SyncEngine: ObservableObject {
     @Published private(set) var syncing = false
-    @Published private(set) var lastResult: String?
     @Published private(set) var lastSuccess: Date?
+    /// The last 10 attempts, newest first. Status is always read from here, so the
+    /// screen can no longer say "failed" next to a sync that succeeded after it.
+    @Published private(set) var history: [SyncAttempt] = []
+    /// Something about the app rather than one sync (background delivery off, a reset).
+    @Published private(set) var notice: String?
+
     /// Whether the most recent attempt failed; the dashboard chip turns amber on it.
-    @Published private(set) var lastFailed = false
+    var lastFailed: Bool { history.first.map { !$0.ok } ?? false }
+    /// The latest attempt in words, for the dashboard chip's tooltip.
+    var lastResult: String? {
+        history.first.map { "\($0.trigger) sync\($0.ok ? "" : " failed"): \($0.summary)" }
+    }
 
     private let store = HKHealthStore()
     private let settings: AppSettings
@@ -22,7 +44,11 @@ final class SyncEngine: ObservableObject {
     private static let anchorKey = "workoutAnchor"
     private static let cutoffKey = "workoutCutoff"
     private static let lastSuccessKey = "lastSuccess"
-    private static let lastResultKey = "lastResult"
+    private static let historyKey = "syncHistory"
+    private static let historyLimit = 10
+    /// A real failure (not a locked phone) with no success after it this long → notification.
+    private static let failureAlertDelay: TimeInterval = 60 * 60
+    private static let failureAlertID = "sync-failing"
     private static let recordsDayKey = "recordsSyncedDay"
     /// Small, because each workout carries its heart-rate samples (and its route): a two-hour
     /// session from a strap that reads every second is ~7,200 samples, a few hundred KB of JSON.
@@ -31,7 +57,20 @@ final class SyncEngine: ObservableObject {
     init(settings: AppSettings) {
         self.settings = settings
         lastSuccess = defaults.object(forKey: Self.lastSuccessKey) as? Date
-        lastResult = defaults.string(forKey: Self.lastResultKey)
+        if let data = defaults.data(forKey: Self.historyKey),
+           let saved = try? JSONDecoder().decode([SyncAttempt].self, from: data) {
+            history = saved
+        }
+        // HealthKit cannot be read while the phone is locked, so a wake then fails. Retry
+        // the moment it unlocks instead of waiting for the app to be opened.
+        NotificationCenter.default.addObserver(
+            forName: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.lastFailed else { return }
+                await self.syncInBackground(trigger: "After unlock")
+            }
+        }
     }
 
     /// Backlog item 7. Registers for HealthKit background delivery: iOS wakes the app when a
@@ -50,7 +89,8 @@ final class SyncEngine: ObservableObject {
         let query = HKObserverQuery(sampleType: type, predicate: nil) { [weak self] _, completion, error in
             Task { @MainActor in
                 if let error {
-                    self?.record("Background observer error: \(error.localizedDescription)")
+                    self?.log(SyncAttempt(at: Date(), trigger: "Background", ok: false, sent: 0,
+                                          summary: "observer error: \(error.localizedDescription)"))
                 } else {
                     await self?.syncInBackground()
                 }
@@ -62,7 +102,7 @@ final class SyncEngine: ObservableObject {
         store.enableBackgroundDelivery(for: type, frequency: .immediate) { [weak self] ok, error in
             guard !ok else { return }
             Task { @MainActor in
-                self?.record("Background delivery unavailable: \(error?.localizedDescription ?? "unknown")")
+                self?.notice = "Background delivery unavailable: \(error?.localizedDescription ?? "unknown")"
             }
         }
     }
@@ -72,10 +112,12 @@ final class SyncEngine: ObservableObject {
     func authorize() async {
         guard HKHealthStore.isHealthDataAvailable() else { return }
         try? await store.requestAuthorization(toShare: [], read: HealthRecords.readTypes)
+        // For the "sync has been failing" alert; asked once, like the recorder's.
+        _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
     }
 
     /// Asks iOS for extra time so a post started in the background can finish.
-    private func syncInBackground() async {
+    private func syncInBackground(trigger: String? = nil) async {
         let app = UIApplication.shared
         var task: UIBackgroundTaskIdentifier = .invalid
         task = app.beginBackgroundTask(withName: "workout-sync") {
@@ -83,7 +125,7 @@ final class SyncEngine: ObservableObject {
             task = .invalid
         }
         let inForeground = app.applicationState == .active
-        await sync(trigger: inForeground ? "On open" : "Background")
+        await sync(trigger: trigger ?? (inForeground ? "On open" : "Background"))
         if task != .invalid { app.endBackgroundTask(task) }
     }
 
@@ -91,8 +133,9 @@ final class SyncEngine: ObservableObject {
     @discardableResult
     func sync(trigger: String? = nil) async -> Bool {
         guard !syncing else { return false }
+        let label = trigger ?? "Manual"
         guard settings.isConfigured else {
-            record("Set the server and API key first")
+            notice = "Set the server and API key first"
             return false
         }
         syncing = true
@@ -120,28 +163,21 @@ final class SyncEngine: ObservableObject {
 
             saveAnchor(result.newAnchor)
             let records = try await syncRecords()
-            lastFailed = false
             let now = Date()
             lastSuccess = now
             defaults.set(now, forKey: Self.lastSuccessKey)
-            let prefix = trigger.map { "\($0) sync: " } ?? ""
             let health = "health data: \(records.days) day\(records.days == 1 ? "" : "s")"
-            if workouts.isEmpty {
-                // A quiet background wake (e.g. the observer's launch call) shouldn't hide the
-                // last real workout result.
-                if trigger == nil { record("No new workouts · \(health) at \(now.formatted(date: .omitted, time: .shortened))") }
-            } else {
-                var text = "\(prefix)Sent \(workouts.count): \(written) written"
-                if skipped > 0 { text += ", \(skipped) rejected" }
-                if merged > 0 { text += ", \(merged) duplicates merged" }
-                record(text + " · \(health) at \(now.formatted(date: .omitted, time: .shortened))")
-            }
+            var text = workouts.isEmpty ? "No new workouts" : "Sent \(workouts.count): \(written) written"
+            if skipped > 0 { text += ", \(skipped) rejected" }
+            if merged > 0 { text += ", \(merged) duplicates merged" }
+            log(SyncAttempt(at: now, trigger: label, ok: true, sent: workouts.count, summary: "\(text) · \(health)"))
             return true
         } catch {
             // While the phone is locked HealthKit is unreadable ("Protected health data is
-            // inaccessible"); the anchor stays put, and the next unlock-time sync catches up.
-            record("\(trigger.map { "\($0) sync " } ?? "")failed: \(error.localizedDescription)")
-            lastFailed = true
+            // inaccessible"); the anchor stays put, and the unlock retry catches up.
+            let locked = (error as? HKError)?.code == .errorDatabaseInaccessible
+            let text = locked ? "phone locked, Health data unreadable · retries on unlock" : error.localizedDescription
+            log(SyncAttempt(at: Date(), trigger: label, ok: false, sent: 0, summary: text), alert: !locked)
             return false
         }
     }
@@ -151,7 +187,7 @@ final class SyncEngine: ObservableObject {
         defaults.removeObject(forKey: Self.anchorKey)
         defaults.removeObject(forKey: Self.cutoffKey)
         defaults.removeObject(forKey: Self.recordsDayKey)
-        record("Reset: next sync re-sends the last 30 days")
+        notice = "Reset: next sync re-sends the last 30 days"
     }
 
     private struct Reply: Decodable {
@@ -232,8 +268,33 @@ final class SyncEngine: ObservableObject {
         }
     }
 
-    private func record(_ text: String) {
-        lastResult = text
-        defaults.set(text, forKey: Self.lastResultKey)
+    /// Adds an attempt to the history. A run of quiet successes (every launch wakes three
+    /// observers) collapses into its newest, so ten entries cover more than one app open.
+    /// `alert`: a failure worth a notification if nothing succeeds within the hour.
+    private func log(_ attempt: SyncAttempt, alert: Bool = false) {
+        if attempt.ok, attempt.sent == 0, let top = history.first, top.ok, top.sent == 0,
+           attempt.at.timeIntervalSince(top.at) < 10 * 60 {
+            history.removeFirst()
+        }
+        history.insert(attempt, at: 0)
+        if history.count > Self.historyLimit { history.removeLast(history.count - Self.historyLimit) }
+        if let data = try? JSONEncoder().encode(history) { defaults.set(data, forKey: Self.historyKey) }
+
+        let center = UNUserNotificationCenter.current()
+        if attempt.ok {
+            center.removePendingNotificationRequests(withIdentifiers: [Self.failureAlertID])
+            center.removeDeliveredNotifications(withIdentifiers: [Self.failureAlertID])
+        } else if alert {
+            // Scheduled once per failing stretch: later failures must not push it back.
+            let id = Self.failureAlertID, delay = Self.failureAlertDelay
+            center.getPendingNotificationRequests { pending in
+                guard !pending.contains(where: { $0.identifier == id }) else { return }
+                let content = UNMutableNotificationContent()
+                content.title = "Phone sync is failing"
+                content.body = "Failed at \(attempt.at.formatted(date: .omitted, time: .shortened)) and has not succeeded since: \(attempt.summary). Open the app to retry."
+                let trigger = UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false)
+                center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+            }
+        }
     }
 }

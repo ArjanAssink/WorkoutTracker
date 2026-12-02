@@ -46,4 +46,4 @@ bottom-left over the dashboard → tap the microphone, speak, tap again to send 
 first time, iOS downloads its English speech model, which takes a moment. The answer is worked
 out on the phone; "Data used" under it shows exactly what the server sent. "New" starts a fresh
 conversation; follow-ups otherwise keep the earlier ones in mind until the model runs out of
-room, when it starts over by itself. Backlog item 15; README "Asking the phone".
+room, when it starts over by itself. Backlog item 16; README "Asking the phone".

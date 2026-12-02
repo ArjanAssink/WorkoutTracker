@@ -6,7 +6,7 @@ import FoundationModels
 /// the server's briefs (`GET /api/brief/{topic}`, `src/mcp/briefs.ts`): a few lines of text
 /// each, because the model's whole context — instructions, tools, question, every tool result
 /// and the answer — is about 4,000 tokens. The server does the arithmetic; the model picks a
-/// brief and phrases the answer. Backlog item 15.
+/// brief and phrases the answer. Backlog item 16.
 @MainActor
 final class Assistant: ObservableObject {
     struct Turn: Identifiable {
