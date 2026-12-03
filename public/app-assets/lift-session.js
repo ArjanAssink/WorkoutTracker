@@ -57,7 +57,7 @@
 .ls .diag { margin: 10px 0 0; padding: 8px 10px; border-left: 3px solid var(--axis); font-size: 13px; }
 .ls .diag[data-tone="good"] { border-left-color: var(--status-good); } .ls .diag[data-tone="caution"] { border-left-color: var(--status-warn); }
 .ls .diag .why { display: block; color: var(--text-muted); font-size: 12px; margin-top: 2px; }
-.ls .ctx { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px 20px; margin: 12px 0 0; }
+.ls .ctx { display: grid; grid-template-columns: repeat(auto-fit, minmax(115px, 1fr)); gap: 10px 20px; margin: 12px 0 0; }
 .ls .ctx dt { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; }
 .ls .ctx dd { margin: 2px 0 0; font-variant-numeric: tabular-nums; } .ls .ctx dd small { display: block; color: var(--text-muted); font-size: 12px; }
 .ls .eval h3 { font-size: 12px; font-weight: 600; color: var(--text-secondary); margin: 16px 0 6px; }
@@ -87,8 +87,18 @@
   .ls .ex { grid-template-columns: 22px minmax(0, 1fr); }
   .ls .ex .sets, .ls .ex .meta, .ls .ex .ex-notes { grid-column: 2; }
   .ls .ex .meta { flex-direction: row; flex-wrap: wrap; gap: 2px 12px; }
-  .ls .eval td.opt, .ls .eval th.opt, .ls .eval .wide { display: none; }
+  .ls .eval .wide { display: none; }
   .ls .eval .narrow { display: inline; }
+  /* One card per lift: the name and today's sets across, the four windows as a labelled 2×2 grid. */
+  .ls .eval table, .ls .eval tbody, .ls .eval td { display: block; }
+  .ls .eval thead { display: none; }
+  .ls .eval tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 14px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+  .ls .eval tbody tr:last-child { border-bottom: 0; }
+  .ls .eval td { padding: 0; border: 0; min-width: 0; overflow-wrap: anywhere; }
+  .ls .eval td:first-child { grid-column: 1 / -1; }
+  .ls .eval td.w { white-space: normal; }
+  .ls .eval td.w::before { content: attr(data-label); display: block; font-size: 10px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 1px; }
+  .ls .eval td .lines { max-width: none; }
 }`;
   function ensureStyle() {
     if (document.getElementById("lift-session-css")) return;
@@ -265,8 +275,9 @@
     td.append(el("small", { text: `heavier · ${monthYear(h.date)}` }));
   }
   const bestOf = (w) => w.bestReps ?? w.nearest;
+  const WINDOW_LABEL = { last: "Last time", "6m": "Best · 6 m", "12m": "Best · 12 m", all: "Best · all time" };
   function windowCell(e, w, narrower) {
-    const td = el("td", { class: `w${w.window === "12m" ? " opt" : ""}` });
+    const td = el("td", { class: "w", "data-label": WINDOW_LABEL[w.window] });
     if (!w.times) { td.append(el("span", { class: "k", text: "—" })); return td; }
     // A wider window whose best is the narrower one's says nothing new.
     const a = bestOf(w), b = narrower && bestOf(narrower);
@@ -320,7 +331,7 @@
 
     // Every lift, every window.
     root.append(el("h3", { text: "Every lift against its history" }));
-    const thead = el("thead", {}, el("tr", {}, el("th", { text: "Exercise · today" }), el("th", { text: "Last time" }), el("th", { text: "Best · 6 m" }), el("th", { class: "opt", text: "Best · 12 m" }), el("th", { text: "Best · all time" }), el("th", { class: "wide", text: "Verdict" })));
+    const thead = el("thead", {}, el("tr", {}, el("th", { text: "Exercise · today" }), el("th", { text: "Last time" }), el("th", { text: "Best · 6 m" }), el("th", { text: "Best · 12 m" }), el("th", { text: "Best · all time" }), el("th", { class: "wide", text: "Verdict" })));
     const body = el("tbody");
     for (const e of ev.exercises) {
       const first = el("td", {}, el("b", { text: e.exercise }), e.weight > 1 ? el("span", { class: "k", title: `Counts ${e.weight}× in the rating`, text: " · main lift" }) : null, e.variant ? el("span", { class: "k", text: ` · notch ${e.variant}` }) : null, el("span", { class: "narrow" }, " ", outcomeTag(e)));

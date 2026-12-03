@@ -135,6 +135,8 @@ tr.detail > td { padding: 2px 0 22px; }
 @media (max-width: 760px) {
   .opt { display: none; }
   input[type="search"] { width: 100%; } .filter-set.grow { flex: 1 1 100%; }
+  /* A long program or session name must not widen the page past the screen. */
+  .filter-set { min-width: 0; max-width: 100%; } .filter-set select { min-width: 0; max-width: 100%; flex: 1 1 auto; }
 }
 </style>
 </head>
