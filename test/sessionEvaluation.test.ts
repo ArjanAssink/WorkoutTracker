@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LiftSession, SessionExercise, SessionRecording } from "../src/domain/liftSessions.js";
-import { band, diagnose, evaluateSession, percentileOf, ratingsFor, expectedReps, parseElapsed, rate, sessionBlocks, type Context, type ExerciseEvaluation } from "../src/domain/sessionEvaluation.js";
+import { band, COMPOUND_WEIGHT, diagnose, evaluateSession, percentileOf, ratingsFor, expectedReps, parseElapsed, rate, sessionBlocks, type Context, type ExerciseEvaluation } from "../src/domain/sessionEvaluation.js";
 
 const ex = (name: string, slug: string, sets: Array<{ kg?: number; reps: number; myo?: boolean }>, over: Partial<SessionExercise> = {}): SessionExercise => ({
   exercise: name, lift: { slug, family: "bench", label: name }, sets, volumeKg: 0, reps: 0, notes: [], ...over,
@@ -143,7 +143,7 @@ describe("evaluateSession", () => {
 });
 
 describe("rate and diagnose", () => {
-  const e = (outcome: ExerciseEvaluation["outcome"], score: number) => ({ outcome, score } as ExerciseEvaluation);
+  const e = (outcome: ExerciseEvaluation["outcome"], score: number, weight = 1) => ({ outcome, score, weight } as ExerciseEvaluation);
   it("averages the per-lift outcomes and leaves first times out", () => {
     expect(rate([e("record", 2), e("up", 1), e("first", 0)])).toMatchObject({ key: "excellent", score: 1.5 });
     expect(rate([e("held", 0), e("down", -1), e("up", 1)])!.key).toBe("average");
@@ -181,5 +181,51 @@ describe("relative rating", () => {
     expect(last.against).toBeGreaterThanOrEqual(20);
     const direct = evaluateSession({ session: sessions[29]!, sessions }).rating!;
     expect(last.score).toBe(direct.score);
+  });
+});
+
+describe("weighting", () => {
+  const e = (outcome: ExerciseEvaluation["outcome"], score: number, weight = 1) => ({ outcome, score, weight } as ExerciseEvaluation);
+  it("counts a main lift three times an accessory", () => {
+    // Bench up, two accessories down: (3·1 − 1 − 1) / 5 = 0.2, not (1 − 1 − 1) / 3.
+    expect(rate([e("up", 1, COMPOUND_WEIGHT), e("down", -1), e("down", -1)])!.score).toBe(0.2);
+  });
+
+  it("scores a main lift near its 12-month best as at least up, and puts it first", () => {
+    const bench = (date: string, kg: number, reps: number) => ({ ...ex("Bench", "bench", [{ kg, reps }]), lift: { slug: "bench", family: "bench" as const, label: "Bench" } });
+    const flyes = (date: string, reps: number) => ex("Rear delt flyes", "rear-delt-flyes", [{ kg: 10, reps }], { lift: { slug: "rear-delt-flyes", family: "other", label: "Rear delt flyes" } });
+    const history = [
+      session("2026-11-24", "A", [bench("", 100, 6), flyes("", 22)]),
+      session("2026-09-01", "A", [bench("", 102.5, 5), flyes("", 20)]),
+    ];
+    // One rep fewer at 100 than last time, but within 3% of the year's best; flyes down 8 reps.
+    const today = session("2026-12-01", "A", [bench("", 100, 5), flyes("", 14)]);
+    const ev = evaluateSession({ session: today, sessions: [today, ...history] });
+    const [b, f] = ev.exercises;
+    expect(b!.nearBest).toBe(true);
+    expect(b!.score).toBe(1);
+    expect(b!.weight).toBe(COMPOUND_WEIGHT);
+    expect(f!.score).toBe(-2);
+    expect(ev.rating!.score).toBe(0.25); // (3·1 − 2) / 4
+    expect(ev.standouts[0]).toMatchObject({ exercise: "Bench", tone: "good" });
+  });
+});
+
+describe("working weight", () => {
+  it("is the top set's, not a heavier single before the work", () => {
+    const bench = (date: string, sets: Array<{ kg: number; reps: number }>) => session(date, "A", [ex("Bench", "bench", sets)]);
+    const today = bench("2026-12-03", [{ kg: 107.5, reps: 1 }, { kg: 102.5, reps: 5 }, { kg: 102.5, reps: 5 }, { kg: 102.5, reps: 5 }]);
+    const e = evaluateSession({ session: today, sessions: [today, bench("2026-11-24", [{ kg: 102.5, reps: 5 }, { kg: 102.5, reps: 4 }, { kg: 102.5, reps: 4 }])] }).exercises[0]!;
+    expect(e.workingKg).toBe(102.5);
+    expect(e.totalReps).toBe(15);
+    expect(e.windows[0]!.totalDelta).toBe(2);
+    expect(e.notes.some((n) => n.startsWith("Also 107.5 kg × 1"))).toBe(true);
+  });
+
+  it("between two equally close weights, compares with the set nearer today's reps", () => {
+    const bench = (date: string, sets: Array<{ kg: number; reps: number }>) => session(date, "A", [ex("Bench", "bench", sets)]);
+    const today = bench("2026-12-03", [{ kg: 102.5, reps: 5 }, { kg: 102.5, reps: 5 }]);
+    const e = evaluateSession({ session: today, sessions: [today, bench("2026-11-24", [{ kg: 105, reps: 1 }, { kg: 100, reps: 6 }, { kg: 100, reps: 6 }])] }).exercises[0]!;
+    expect(e.windows[0]!.nearest?.kg).toBe(100);
   });
 });

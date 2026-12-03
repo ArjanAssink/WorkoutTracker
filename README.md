@@ -621,8 +621,12 @@ everything logged before it.
   window's best 1RM, or is the heaviest yet.
 - **The other way round.** Each window also names the heaviest weight done for at least
   today's reps when it beats today's ("100 × 5 today; 115 × 5 in July"), shown as ▲ in red.
-- **Rating** is performance only: the mean of the per-lift scores (record +2, up +1, held 0,
-  down −1, down by 15% or more −2; first times left out). Only a 12-month or all-time record
+- **Rating** is performance only: the weighted mean of the per-lift scores (record +2, up +1,
+  held 0, down −1, down by 15% or more −2; first times left out). Main lifts (squat, bench,
+  deadlift, press, pull-up and row families) count three times an accessory
+  (`COMPOUND_WEIGHT`), and a main lift within 3% of its 12-month best estimated 1RM scores at
+  least as up (`NEAR_BEST_PCT`, tagged "Near best") — a heavy bench near its best outweighs a
+  few reps lost on rear delt flyes at the end. Standouts list main lifts first. Only a 12-month or all-time record
   scores as one; a 6-month best is named but scores as up. The **word** places that score among
   your sessions of the year before (at least 20 of them): top 15% Excellent, next 25% Good,
   middle 30% Average, next 20% Below average, bottom 10% Poor — a program that sets records

@@ -220,7 +220,8 @@ against every other, and relabelling a slug changes identity.
    (strength workouts show their logged session) and the dashboard's "Last lift" card. Nav
    says "Lifting log". The rating word is **relative** (percentile among the previous year's
    session scores, `ratingsFor` / `GET /api/lifts/ratings`, shown in the log's list); the
-   absolute scale called half of all sessions excellent. README "Evaluating a session". Open:
+   absolute scale called half of all sessions excellent. Main lifts weigh 3× accessories and
+   one within 3% of its 12-month best scores as up (2026-12-03). README "Evaluating a session". Open:
    thresholds (85% duration, 5 bpm, percentile bands) are first guesses.
 
 ## Working agreements

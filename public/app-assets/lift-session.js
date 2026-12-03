@@ -234,7 +234,7 @@
   const OUTCOME = { record: "Record", up: "Up", held: "Held", down: "Down", first: "First time" };
   const WINDOW = { "6m": "6 months", "12m": "12 months", all: "all time" };
   function outcomeTag(e) {
-    const text = e.record ? (e.record === "all" ? "All-time record" : `Best in ${WINDOW[e.record]}`) : OUTCOME[e.outcome];
+    const text = e.record ? (e.record === "all" ? "All-time record" : `Best in ${WINDOW[e.record]}`) : e.nearBest ? "Near best" : OUTCOME[e.outcome];
     return el("span", { class: "tag", "data-o": e.outcome, text });
   }
   function rating(ev) {
@@ -323,7 +323,7 @@
     const thead = el("thead", {}, el("tr", {}, el("th", { text: "Exercise · today" }), el("th", { text: "Last time" }), el("th", { text: "Best · 6 m" }), el("th", { class: "opt", text: "Best · 12 m" }), el("th", { text: "Best · all time" }), el("th", { class: "wide", text: "Verdict" })));
     const body = el("tbody");
     for (const e of ev.exercises) {
-      const first = el("td", {}, el("b", { text: e.exercise }), e.variant ? el("span", { class: "k", text: ` · notch ${e.variant}` }) : null, el("span", { class: "narrow" }, " ", outcomeTag(e)));
+      const first = el("td", {}, el("b", { text: e.exercise }), e.weight > 1 ? el("span", { class: "k", title: `Counts ${e.weight}× in the rating`, text: " · main lift" }) : null, e.variant ? el("span", { class: "k", text: ` · notch ${e.variant}` }) : null, el("span", { class: "narrow" }, " ", outcomeTag(e)));
       const atWeight = e.sets.filter((s) => Math.abs(s.kg - e.workingKg) < 0.01).map((s) => s.reps);
       first.append(el("span", { class: "lines" }, el("span", { text: `${e.workingKg ? `${kg(e.workingKg)} kg × ` : ""}${atWeight.join(", ")}${atWeight.length > 1 ? ` (${e.totalReps} reps)` : ""}${!e.workingKg ? " reps" : ""}` }),
         ...e.notes.map((n) => el("span", { class: "k", text: n })),
@@ -342,7 +342,7 @@
         return el("span", {}, el("span", { class: "t", text: `${clock(b.fromSeconds)}–${b.toSeconds !== undefined ? clock(end) : "end"}` }), `${duration(end - b.fromSeconds)}${b.toSeconds === undefined ? " (to the watch's end)" : ""} · ${b.exercises.join(", ")}`);
       })));
     }
-    root.append(el("div", { class: "eval-foot", text: "Compared as done: reps at the same weight first, then the estimated 1RM from the written sets. Reps in reserve are mentioned, not added. Each notch is its own lift; accessories match by name." }));
+    root.append(el("div", { class: "eval-foot", text: "Compared as done: reps at the same weight first, then the estimated 1RM from the written sets. Reps in reserve are mentioned, not added. Each notch is its own lift; accessories match by name. In the rating a main lift counts three times an accessory, and one within 3% of its 12-month best counts as up." }));
     return root;
   }
 

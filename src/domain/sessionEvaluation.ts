@@ -98,6 +98,10 @@ export interface ExerciseEvaluation {
   heavierThanUsual?: boolean;
   /** −2 … +2, what the rating averages. */
   score: number;
+  /** How much the score counts in the session's rating: {@link COMPOUND_WEIGHT} for a main lift, 1 for an accessory. */
+  weight: number;
+  /** A main lift within {@link NEAR_BEST_PCT}% of its 12-month best estimated 1RM, short of beating it. */
+  nearBest?: boolean;
   /** Change against the reference, relative, for ranking standouts. */
   change: number;
   /** One line, for a list. */
@@ -305,9 +309,15 @@ function compareWindow(
         theirs.push(s.reps);
         if (!bestReps || s.reps > bestReps.reps) bestReps = { ...s, date: o.date, source: o.source };
       }
-      // Closest weight; among equals the most reps, then the most recent (occurrences come newest first).
+      // Closest weight. Between two equally close weights (100 and 105 around 102.5), the set
+      // whose reps are nearer today's — a single at 105 says little about a five at 102.5.
+      // At the same weight the most reps, then the most recent (occurrences come newest first).
       const gap = Math.abs(s.kg - today.kg), best = nearest ? Math.abs(nearest.kg - today.kg) : Infinity;
-      if (gap < best - SAME_KG || (Math.abs(gap - best) < SAME_KG && nearest && s.reps > nearest.reps && s.kg === nearest.kg)) nearest = { ...s, date: o.date, source: o.source };
+      const tie = nearest !== undefined && Math.abs(gap - best) < SAME_KG;
+      const sameKg = tie && Math.abs(s.kg - nearest!.kg) < SAME_KG;
+      if (gap < best - SAME_KG
+        || (sameKg && s.reps > nearest!.reps)
+        || (tie && !sameKg && Math.abs(s.reps - today.best) < Math.abs(nearest!.reps - today.best))) nearest = { ...s, date: o.date, source: o.source };
     }
     // Only where both did more than one set: a single set is already the best-set comparison.
     const n = today.atWeight.length;
@@ -354,11 +364,14 @@ function evaluateExercise(
   const sets = plainSets(e.sets);
   if (!sets.length) return undefined;
   const meaningful = loadIsMeaningful(e.lift.slug, e.lift.family), heavier = heavierIsBetter(e.lift.slug);
-  const workingKg = heaviest(sets);
+  // The weight compared is the top set's — the highest estimated 1RM — so a heavy single
+  // before three working fives does not turn the day into "one rep at 107.5". Without a
+  // meaningful 1RM (bodyweight, assisted, unloaded) it is the heaviest.
+  const e1 = meaningful ? bestE1rmOf(sets, curve) : undefined;
+  const workingKg = e1 ? e1.set.kg : heaviest(sets);
   const atWeight = sets.filter((s) => Math.abs(s.kg - workingKg) < SAME_KG);
   const bestReps = Math.max(...atWeight.map((s) => s.reps));
   const totalReps = atWeight.reduce((n, s) => n + s.reps, 0);
-  const e1 = meaningful ? bestE1rmOf(sets, curve) : undefined;
   const today = { kg: workingKg, best: bestReps, atWeight: atWeight.map((s) => s.reps), ...(e1 ? { e1rm: e1.e1rm } : {}) };
 
   const within = (days: number | undefined) => (days === undefined ? occs : occs.filter((o) => o.date >= shiftDays(date, -days)));
@@ -370,6 +383,8 @@ function evaluateExercise(
   ];
   const last = windows[0]!;
   const notes: string[] = [];
+  const above = sets.filter((s) => s.kg > workingKg + SAME_KG);
+  if (above.length) notes.push(`Also ${above.map(setText).join(", ")} — heavier, compared below on the working sets.`);
   if (e.rir !== undefined && e.rir > 0) notes.push(`Logged with ${plural(e.rir, "rep")} in reserve — compared as done, not added.`);
 
   // --- against last time ---------------------------------------------------------
@@ -445,14 +460,23 @@ function evaluateExercise(
     }
   }
 
-  const score = outcome === "record" ? 2 : outcome === "up" ? 1 : outcome === "held" ? 0 : outcome === "down" ? (change <= -0.15 ? -2 : -1) : 0;
+  let score = outcome === "record" ? 2 : outcome === "up" ? 1 : outcome === "held" ? 0 : outcome === "down" ? (change <= -0.15 ? -2 : -1) : 0;
+  // A main lift close to its year's best is a good day whatever last time was: a single
+  // fewer rep on a heavy bench near its best is not the same as losing ground.
+  const compound = e.lift.family !== "other";
+  const twelve = windows[2]!;
+  const nearBest = compound && outcome !== "record" && outcome !== "first" && twelve.e1rmPct !== undefined && twelve.e1rmPct >= NEAR_BEST_PCT;
+  if (nearBest) {
+    score = Math.max(score, 1);
+    notes.unshift(`Within ${Math.round((100 - twelve.e1rmPct!) * 10) / 10}% of your 12-month best estimated 1RM (${setText(twelve.bestE1rm!)}, ${monthYear(twelve.bestE1rm!.date)}).`);
+  }
   return {
     index, exercise: e.exercise, key: liftKey(e), label: e.lift.label, ...(e.variant ? { variant: e.variant } : {}),
     workingKg, bestReps, totalReps, sets,
     ...(e1 ? { e1rm: e1.e1rm, estimator: e1.estimator } : {}),
     ...(e.rir !== undefined ? { rir: e.rir } : {}),
     windows, outcome, ...(record ? { record } : {}), ...(heavierThanUsual ? { heavierThanUsual } : {}),
-    score, change: Math.round(change * 1000) / 1000, headline, notes,
+    score, weight: compound ? COMPOUND_WEIGHT : 1, ...(nearBest ? { nearBest } : {}), change: Math.round(change * 1000) / 1000, headline, notes,
     ...(blockSeconds !== undefined ? { blockSeconds } : {}),
   };
 }
@@ -527,12 +551,22 @@ function sessionContext(input: EvaluationInput): Context {
   return ctx;
 }
 
+/**
+ * Main lifts (squat, bench, deadlift, press, pull-up and row families) count this many times
+ * an accessory: near a PR on the bench says more about the day than a few reps lost on rear
+ * delt flyes at the end of it.
+ */
+export const COMPOUND_WEIGHT = 3;
+/** A main lift at or above this share of its 12-month best estimated 1RM scores at least as "up". */
+export const NEAR_BEST_PCT = 97;
+
 export function rate(exercises: readonly ExerciseEvaluation[], prior: readonly number[] = []): Rating | undefined {
   const counts: Record<Outcome, number> = { record: 0, up: 0, held: 0, down: 0, first: 0 };
   for (const e of exercises) counts[e.outcome]++;
   const compared = exercises.filter((e) => e.outcome !== "first");
   if (!compared.length) return undefined;
-  const score = Math.round((compared.reduce((n, e) => n + e.score, 0) / compared.length) * 100) / 100;
+  const weight = compared.reduce((n, e) => n + (e.weight ?? 1), 0);
+  const score = Math.round((compared.reduce((n, e) => n + e.score * (e.weight ?? 1), 0) / weight) * 100) / 100;
   return { ...band(score, prior), score, counts };
 }
 
@@ -588,10 +622,13 @@ export function evaluateSession(input: EvaluationInput): SessionEvaluation {
   const context = sessionContext(input);
   const ranked = (pred: (e: ExerciseEvaluation) => boolean, by: (e: ExerciseEvaluation) => number) => exercises.filter(pred).sort((a, b) => by(a) - by(b));
   const recordRank = { all: 0, "12m": 1, "6m": 2 } as const;
-  const good = ranked((e) => e.outcome === "record" || (e.outcome === "up" && e.change >= 0.1), (e) => (e.record ? recordRank[e.record] : 3) * 10 - e.change).slice(0, 3);
-  const bad = ranked((e) => e.outcome === "down" && e.score <= -2, (e) => e.change).slice(0, 2);
+  // Main lifts first, then the size of the record, then the size of the change.
+  const main = (e: ExerciseEvaluation) => (e.weight > 1 ? 0 : 100);
+  const good = ranked((e) => e.outcome === "record" || !!e.nearBest || (e.outcome === "up" && e.change >= 0.1),
+    (e) => main(e) + (e.record ? recordRank[e.record] : e.nearBest ? 3 : 4) * 10 - e.change).slice(0, 3);
+  const bad = ranked((e) => e.outcome === "down" && (e.score <= -2 || (e.weight > 1 && !e.nearBest)), (e) => main(e) + e.change).slice(0, 2);
   const standouts = [
-    ...good.map((e) => ({ index: e.index, exercise: e.exercise, tone: "good" as const, headline: `${e.record ? (e.record === "all" ? "All-time record" : `Best in ${WINDOW_WORDS[e.record]}`) : "Big step up"}: ${e.headline}` })),
+    ...good.map((e) => ({ index: e.index, exercise: e.exercise, tone: "good" as const, headline: `${e.record ? (e.record === "all" ? "All-time record" : `Best in ${WINDOW_WORDS[e.record]}`) : e.nearBest ? "Near your best" : "Big step up"}: ${e.headline}` })),
     ...bad.map((e) => ({ index: e.index, exercise: e.exercise, tone: "caution" as const, headline: `Dropped: ${e.headline}` })),
   ];
   return {
