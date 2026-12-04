@@ -79,6 +79,29 @@
 .ls .eval td.w .heavier { display: block; margin-top: 4px; color: var(--status-bad); }
 .ls .blocks { font-size: 12px; color: var(--text-secondary); display: flex; flex-direction: column; gap: 2px; }
 .ls .blocks .t { font-variant-numeric: tabular-nums; color: var(--text-primary); display: inline-block; min-width: 8.5em; }
+/* The year's sessions as a dot plot: one dot per session, stacked in score bins, bands behind. */
+.ls .dist { margin: 14px 0 0; container-type: inline-size; }
+.ls .dist .plot { position: relative; margin: 0 6px; }
+.ls .dist .band { position: absolute; top: 0; bottom: 0; border-left: 1px dashed var(--grid); }
+.ls .dist .band:first-child { border-left: 0; }
+.ls .dist .band.here { background: var(--hover-wash); }
+.ls .dist .band-label { position: absolute; top: 2px; left: 4px; right: 0; font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ls .dist .band.here .band-label { color: var(--text-primary); font-weight: 600; }
+.ls .dist .d { position: absolute; width: 14px; height: 14px; margin: 0 0 -3px -7px; display: flex; align-items: center; justify-content: center; border-radius: 50%; }
+.ls .dist .d::after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--text-muted); }
+.ls .dist a.d:hover::after, .ls .dist a.d:focus-visible::after { background: var(--text-primary); }
+.ls .dist a.d:focus-visible { outline: 2px solid var(--series-1); outline-offset: 0; }
+.ls .dist .d.me { z-index: 1; } .ls .dist .d.me::after { width: 11px; height: 11px; background: var(--series-1); box-shadow: 0 0 0 2px var(--surface-1); }
+.ls .dist .axis { position: relative; height: 16px; margin: 0 6px; border-top: 1px solid var(--axis); }
+.ls .dist .axis span { position: absolute; top: 2px; transform: translateX(-50%); font-size: 10px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.ls .dist .key { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--text-secondary); margin-top: 4px; }
+.ls .dist .key i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--text-muted); margin-right: 5px; }
+.ls .dist .key i.me { background: var(--series-1); width: 10px; height: 10px; vertical-align: -1px; }
+.ls .dist .dist-tip { position: absolute; z-index: 2; pointer-events: none; transform: translate(-50%, calc(-100% - 6px)); background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; font-size: 12px; color: var(--text-primary); white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.12); }
+.ls .dist details { margin-top: 6px; font-size: 12px; } .ls .dist summary { cursor: pointer; color: var(--text-secondary); }
+.ls .dist details table { width: auto; margin-top: 6px; }
+.ls .dist .band-label .short { display: none; }
+@container (max-width: 560px) { .ls .dist .band-label { left: 2px; font-size: 10px; letter-spacing: -0.01em; text-overflow: clip; } .ls .dist .band-label .full { display: none; } .ls .dist .band-label .short { display: inline; } }
 .ls .eval-foot { margin-top: 10px; font-size: 12px; color: var(--text-muted); }
 .ls.card-eval { display: flex; flex-direction: column; gap: 6px; }
 .ls.card-eval .standouts { font-size: 12px; }
@@ -306,10 +329,80 @@
     return td;
   }
 
+  // Where this session sits among the year before: a dot plot of their scores, stacked in bins
+  // of 0.1, over the rating bands, this session in the series colour. Every value is also in the
+  // table under it; a dot opens that session.
+  const SHORT_BAND = { poor: "Poor", below: "Below", average: "Avg", good: "Good", excellent: "Top" };
+  const SCORE_MIN = -2, SCORE_MAX = 2, BIN = 0.1, STEP = 9;
+  const scoreText = (x) => (x > 0 ? `+${x}` : x < 0 ? `−${Math.abs(x)}` : "0");
+  function distribution(ev) {
+    const d = ev.distribution, me = ev.rating.score;
+    const lo = Math.min(SCORE_MIN, d.sessions[0].score, me), hi = Math.max(SCORE_MAX, d.sessions[d.sessions.length - 1].score, me);
+    const pct = (x) => `${(((x - lo) / (hi - lo)) * 100).toFixed(2)}%`;
+    const stacks = new Map();
+    const place = (x) => { const b = Math.round(x / BIN); const n = stacks.get(b) ?? 0; stacks.set(b, n + 1); return { left: pct(Math.min(hi, Math.max(lo, b * BIN))), bottom: n * STEP }; };
+    const bandOf = (x) => d.bands.find((b) => x >= b.from && x <= b.to) ?? (x < d.bands[0].from ? d.bands[0] : d.bands[d.bands.length - 1]);
+    const here = bandOf(me);
+    const describe = (s) => `${fmtDate(s.date, { weekday: "short", day: "numeric", month: "short", year: "numeric" })} · ${bandOf(s.score).label} · ${scoreText(s.score)}`;
+    const href = (s) => `/api/log?session=${encodeURIComponent(s.id)}&evaluate=1`;
+
+    const dots = d.sessions.map((s) => ({ s, at: place(s.score) }));
+    const mine = place(me);
+    const LABEL = 20, height = LABEL + Math.max(...stacks.values()) * STEP + 6;
+
+    const plot = el("div", { class: "plot", style: `height:${height}px` });
+    for (const b of d.bands) {
+      const from = Math.max(lo, b.from), to = Math.min(hi, b.to);
+      plot.append(el("div", { class: `band${b === here ? " here" : ""}`, style: `left:${pct(from)};width:calc(${pct(to)} - ${pct(from)})` },
+        el("span", { class: "band-label", title: b.label }, el("span", { class: "full", text: b.label }), el("span", { class: "short", text: SHORT_BAND[b.key] }))));
+    }
+    const tip = el("div", { class: "dist-tip", hidden: true });
+    const hover = (node, text) => {
+      // Centred over the dot, kept inside the plot so it never runs off a phone's edge.
+      const show = () => {
+        tip.textContent = text; tip.hidden = false;
+        const half = tip.offsetWidth / 2, centre = node.offsetLeft + node.offsetWidth / 2;
+        tip.style.left = `${Math.min(Math.max(centre, half), plot.clientWidth - half)}px`; tip.style.top = `${node.offsetTop}px`;
+      };
+      node.addEventListener("pointerenter", show); node.addEventListener("focus", show);
+      node.addEventListener("pointerleave", () => { tip.hidden = true; }); node.addEventListener("blur", () => { tip.hidden = true; });
+    };
+    for (const { s, at } of dots) {
+      const a = el("a", { class: "d", href: href(s), style: `left:${at.left};bottom:${at.bottom}px`, "aria-label": describe(s) });
+      hover(a, describe(s));
+      plot.append(a);
+    }
+    const meText = `This session · ${ev.rating.label} · ${scoreText(me)}`;
+    const meDot = el("span", { class: "d me", role: "img", "aria-label": meText, style: `left:${mine.left};bottom:${mine.bottom}px` });
+    hover(meDot, meText);
+    plot.append(meDot, tip);
+
+    const axis = el("div", { class: "axis", "aria-hidden": "true" });
+    for (let x = Math.ceil(lo); x <= Math.floor(hi); x++) axis.append(el("span", { style: `left:${pct(x)}`, text: scoreText(x) }));
+
+    const key = el("div", { class: "key" },
+      el("span", {}, el("i", { class: "me" }), `This session (${scoreText(me)})`),
+      el("span", {}, el("i"), `${d.sessions.length} sessions of the year before; click one to open it`));
+
+    const rows = [...d.sessions].sort((a, b) => b.date.localeCompare(a.date));
+    const table = el("table", {},
+      el("thead", {}, el("tr", {}, el("th", { text: "Date" }), el("th", { text: "Score" }), el("th", { text: "Rating" }))),
+      el("tbody", {}, ...rows.map((s) => el("tr", {},
+        el("td", {}, el("a", { href: href(s), text: fmtDate(s.date, { day: "numeric", month: "short", year: "numeric" }) })),
+        el("td", { class: "w", text: scoreText(s.score) }), el("td", { text: bandOf(s.score).label })))));
+
+    return el("div", { class: "dist" },
+      el("h3", { text: "Against the year before" }),
+      el("div", { role: "group", "aria-label": `Session scores of the year before on a −2 to +2 scale; this session ${scoreText(me)}, ${ev.rating.label}` }, plot, axis),
+      key,
+      el("details", {}, el("summary", { text: "Every session in the chart" }), table));
+  }
+
   function evaluation(ev) {
     ensureStyle();
     const root = el("div");
     root.append(el("div", { class: "eval-top" }, rating(ev), counts(ev)));
+    if (ev.distribution && ev.rating) root.append(distribution(ev));
     root.append(diagnosis(ev));
 
     // Context: what the watch and the notes say about how the session was done.

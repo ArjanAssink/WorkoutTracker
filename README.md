@@ -634,6 +634,14 @@ everything logged before it.
   sessions it is read from the score itself (≥0.9, ≥0.35, >−0.35, >−0.9). The lifting log
   shows the word for every session in its list (`GET /api/lifts/ratings`, one request, every
   session scored from one shared history); the diagnosis reads the same band.
+- **Against the year before** is drawn under the rating: a dot plot of the previous year's
+  session scores (one dot per session, stacked in bins of 0.1 on the −2 … +2 scale) over the
+  five bands, this session in the series colour; a dot opens its session, and a table under
+  it lists every value. Not a bell curve on purpose — the scores are skewed (a ceiling at +2,
+  a long tail of bad days), which is why the word is a percentile and not a z-score. The
+  evaluation carries the data as `distribution` (`ratingDistribution`): the sessions, and each
+  band's span with its edges halfway between the neighbouring sessions of two bands, so every
+  dot sits in the band it is rated as. Absent under 20 earlier sessions.
 - **Context is kept apart** and read by rules (`diagnose`), never blended into the rating:
   the watch's duration and average heart rate against the median of the last six recordings
   of the same session name (else of the last 90 days), and that morning's recovery band from

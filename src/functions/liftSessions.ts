@@ -2,7 +2,7 @@ import { app, type HttpRequest, type HttpResponseInit, type InvocationContext } 
 import { config } from "../config/index.js";
 import { applyStrengthPoints, buildSessions, filterSessions, parseSessionFilter, recordingsByDay, sessionIndex, type SessionRecording } from "../domain/liftSessions.js";
 import { READINESS_LEAD_IN_DAYS, readiness } from "../domain/readiness.js";
-import { evaluateSession, historyIndex, priorScoresFor, ratingsFor, sessionScores } from "../domain/sessionEvaluation.js";
+import { evaluateSession, historyIndex, priorScoresFor, ratingDistribution, ratingsFor, sessionScores } from "../domain/sessionEvaluation.js";
 import { fitPersonalCurve, type PersonalCurve } from "../domain/strength.js";
 import { isAuthorised } from "../http/auth.js";
 import { badRequest, notFound, ok, serverError, unauthorised } from "../http/responses.js";
@@ -130,12 +130,14 @@ export async function buildEvaluation(id: string | undefined) {
   const recovery = status && status.ageDays === 0 ? status.band : undefined;
 
   // The rating is placed among the year before, scored the same way the list's column is.
-  const priorScores = priorScoresFor(sessionScores(sessions, prLog, curves), session.date);
+  const scores = sessionScores(sessions, prLog, curves);
+  const priorScores = priorScoresFor(scores, session.date);
+  const distribution = ratingDistribution(scores, session.date);
   const evaluation = evaluateSession({
     session, sessions, curves, recordings, prLog, priorScores, index: historyIndex(sessions, prLog),
     ...(recovery ? { recovery } : {}),
   });
-  return { ...evaluation, recording: recordings[session.date]?.[0] ?? null, timeZone: TIMEZONE };
+  return { ...evaluation, ...(distribution ? { distribution } : {}), recording: recordings[session.date]?.[0] ?? null, timeZone: TIMEZONE };
 }
 
 app.http("liftRatings", { route: "api/lifts/ratings", methods: ["GET"], authLevel: "anonymous", handler: liftRatings });

@@ -667,6 +667,44 @@ export function priorScoresFor(scores: ReadonlyMap<string, { date: string; score
   return [...scores.values()].filter((s) => s.date < date && s.date >= from).map((s) => s.score);
 }
 
+/** The year a session's rating is read against, for drawing: each earlier session and the bands' edges. */
+export interface RatingDistribution {
+  /** The sessions of the {@link RATING_WINDOW_DAYS} before, lowest score first. */
+  sessions: Array<{ id: string; date: string; score: number }>;
+  /**
+   * Each band's span on the score scale, worst first. An edge sits halfway between the highest
+   * score of one band and the lowest of the next, so a dot's band is the one it is drawn in.
+   * A band no earlier session fell into is absent.
+   */
+  bands: Array<{ key: Rating["key"]; label: string; from: number; to: number }>;
+}
+
+/**
+ * The previous year's sessions and where the bands fall among them — the same set and the same
+ * percentile rule {@link band} rates the session against. Absent under {@link MIN_PRIOR_SESSIONS}.
+ */
+export function ratingDistribution(
+  scores: ReadonlyMap<string, { date: string; score: number }>, date: string, lo = -2, hi = 2,
+): RatingDistribution | undefined {
+  const from = shiftDays(date, -RATING_WINDOW_DAYS);
+  const sessions = [...scores].filter(([, s]) => s.date < date && s.date >= from)
+    .map(([id, s]) => ({ id, date: s.date, score: s.score })).sort((a, b) => a.score - b.score || a.date.localeCompare(b.date));
+  if (sessions.length < MIN_PRIOR_SESSIONS) return undefined;
+  const prior = sessions.map((s) => s.score);
+  const keyOf = (score: number) => RELATIVE_BANDS.find(([min]) => percentileOf(score, prior) >= min)![1];
+  const bands: RatingDistribution["bands"] = [];
+  for (const s of sessions) {
+    const key = keyOf(s.score), last = bands[bands.length - 1];
+    if (last && last.key === key) { last.to = s.score; continue; }
+    if (last) { const edge = round2((last.to + s.score) / 2); last.to = edge; bands.push({ key, label: RATING_LABELS[key], from: edge, to: s.score }); }
+    else bands.push({ key, label: RATING_LABELS[key], from: Math.min(lo, s.score), to: s.score });
+  }
+  bands[bands.length - 1]!.to = Math.max(hi, sessions[sessions.length - 1]!.score);
+  return { sessions, bands };
+}
+
+function round2(n: number): number { return Math.round(n * 100) / 100; }
+
 /** Every session's rating against its own previous year — the lifting log's column. */
 export function ratingsFor(
   sessions: readonly LiftSession[], prLog?: EvaluationInput["prLog"], curves?: EvaluationInput["curves"],

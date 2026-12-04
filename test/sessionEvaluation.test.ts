@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LiftSession, SessionExercise, SessionRecording } from "../src/domain/liftSessions.js";
-import { band, COMPOUND_WEIGHT, diagnose, evaluateSession, percentileOf, ratingsFor, expectedReps, parseElapsed, rate, sessionBlocks, type Context, type ExerciseEvaluation } from "../src/domain/sessionEvaluation.js";
+import { band, COMPOUND_WEIGHT, diagnose, evaluateSession, percentileOf, ratingsFor, ratingDistribution, expectedReps, parseElapsed, rate, sessionBlocks, type Context, type ExerciseEvaluation } from "../src/domain/sessionEvaluation.js";
 
 const ex = (name: string, slug: string, sets: Array<{ kg?: number; reps: number; myo?: boolean }>, over: Partial<SessionExercise> = {}): SessionExercise => ({
   exercise: name, lift: { slug, family: "bench", label: name }, sets, volumeKg: 0, reps: 0, notes: [], ...over,
@@ -227,5 +227,36 @@ describe("working weight", () => {
     const today = bench("2026-12-03", [{ kg: 102.5, reps: 5 }, { kg: 102.5, reps: 5 }]);
     const e = evaluateSession({ session: today, sessions: [today, bench("2026-11-24", [{ kg: 105, reps: 1 }, { kg: 100, reps: 6 }, { kg: 100, reps: 6 }])] }).exercises[0]!;
     expect(e.windows[0]!.nearest?.kg).toBe(100);
+  });
+});
+
+describe("ratingDistribution", () => {
+  const scores = new Map<string, { date: string; score: number }>();
+  // 40 sessions in the year before, scores −1.95 … +1.95 in 0.1 steps; one older and one later that must not count.
+  for (let i = 0; i < 40; i++) scores.set(`s${i}`, { date: `2026-${String(1 + (i % 11)).padStart(2, "0")}-${String(1 + i % 28).padStart(2, "0")}`, score: Math.round((-1.95 + i * 0.1) * 100) / 100 });
+  scores.set("old", { date: "2025-01-01", score: 2 });
+  scores.set("later", { date: "2026-12-20", score: -2 });
+
+  it("is the previous year only, lowest first", () => {
+    const d = ratingDistribution(scores, "2026-12-04")!;
+    expect(d.sessions).toHaveLength(40);
+    expect(d.sessions[0]!.score).toBe(-1.95);
+    expect(d.sessions.map((s) => s.id)).not.toContain("old");
+  });
+
+  it("draws each earlier session inside the band it rates as", () => {
+    const d = ratingDistribution(scores, "2026-12-04")!;
+    expect(d.bands.map((b) => b.key)).toEqual(["poor", "below", "average", "good", "excellent"]);
+    const prior = d.sessions.map((s) => s.score);
+    for (const s of d.sessions) {
+      const drawn = d.bands.find((b) => s.score >= b.from && s.score <= b.to)!;
+      expect(drawn.key).toBe(band(s.score, prior).key);
+    }
+    expect(d.bands[0]!.from).toBe(-2);
+    expect(d.bands[4]!.to).toBe(2);
+  });
+
+  it("is absent with too few sessions to rate against", () => {
+    expect(ratingDistribution(new Map([["a", { date: "2026-11-01", score: 1 }]]), "2026-12-04")).toBeUndefined();
   });
 });
