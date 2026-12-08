@@ -142,6 +142,15 @@ export class LiftRepository {
     return written;
   }
 
+  /** Deletes `set` rows by their keys; the block importer's `--prune` passes the rows the workbook no longer produces. */
+  async deleteSets(records: SetRecord[]): Promise<number> {
+    const keys = [...new Map(records.map((r) => { const k = this.keys(r); return [k.rowKey, k] as const; })).values()];
+    for (let i = 0; i < keys.length; i += 100) {
+      await this.client.submitTransaction(keys.slice(i, i + 100).map((k) => ["delete", k] as const));
+    }
+    return keys.length;
+  }
+
   private async scan<T extends LiftRecord>(partitionKey: string): Promise<T[]> {
     const out: T[] = [];
     const filter = odata`PartitionKey eq ${partitionKey}`;

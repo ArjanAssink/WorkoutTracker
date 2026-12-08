@@ -397,7 +397,16 @@ importer:
 ```bash
 npm run block -- Cable_Rack_Summer_2025.xlsx --dry-run
 npm run block -- Cable_Rack_Summer_2025.xlsx --program "Cable Rack Summer 2025"
+npm run block -- Cable_Rack_Summer_2025.xlsx --program "Cable Rack Summer 2025" --prune
 ```
+
+With the storage string in the shell (`WORKOUTS_STORAGE`), the dry run included, the import
+compares the workbook with the stored rows of the same program before writing: each **new**
+row with its sets, each **changed** row with the fields that differ (and the sets before and
+after), and each row **only in the table** — one the workbook no longer produces because a
+date or a name was corrected in the sheet, or a lift rule changed. Only new and changed rows
+are written. Leftovers are listed and kept; `--prune` deletes them. A dry run without the
+storage string parses and stops there.
 
 Every exercise row is stored as written: date, session, lift, row weight, the stated RIR and
 each set. The page derives one point per session and lift from the **top set** — the set

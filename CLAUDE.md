@@ -63,7 +63,7 @@ npm run preview                        # dashboard on synthetic data at localhos
 npm run sync                           # monthly: newest Health export zip in ~/Downloads → import
 npm run rescore -- --dry-run           # after any scoring change; then without --dry-run
 npm run lifts -- <workbook.xlsx> --as-of YYYY-MM-DD   # the long-term lift workbook
-npm run block -- <weekly-log.xlsx> --program "Name"    # a block's weekly log; re-runs are upserts
+npm run block -- <weekly-log.xlsx> --program "Name"    # a block's weekly log; lists new/changed/leftover vs live, --prune
 npm run add -- sessions.csv            # manual workout backfill
 npm run dedupe -- --dry-run            # the same session recorded twice (Wahoo + watch)
 WORKOUT_KEY=$(…) node scripts/dev/screenshot.cjs "$WORKOUTS_URL/api/strength" out.png dark

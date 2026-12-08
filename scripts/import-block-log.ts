@@ -8,7 +8,10 @@
  * page derives the session's top set from these; nothing is thrown away here.
  *
  * The program name labels the block on the PR chart; it defaults to the file name.
- * Needs WORKOUTS_STORAGE (or AzureWebJobsStorage) unless --dry-run.
+ * With WORKOUTS_STORAGE (or AzureWebJobsStorage) set — a dry run included — it lists what the
+ * import does to the live rows: new, changed (with the fields), and rows of this program the
+ * workbook no longer has. Only new and changed rows are written; `--prune` deletes the leftovers.
+ * Writing needs the storage string; a dry run without it only parses.
  */
 import { readFileSync } from "node:fs";
 import { basename, extname } from "node:path";
@@ -50,13 +53,60 @@ export function toSetRecords(
   });
 }
 
+export interface LiveComparison {
+  added: SetRecord[];
+  changed: Array<{ record: SetRecord; was: SetRecord; fields: string[] }>;
+  unchanged: number;
+  /** Stored rows of this program the workbook no longer produces: a date or name fixed in the sheet, a lift rule changed. */
+  leftover: SetRecord[];
+}
+
+/** Every stored field but the write time; an absent field and `undefined` are the same. */
+const comparable = (r: SetRecord): Map<string, string> =>
+  new Map(Object.entries(r).filter(([k, v]) => k !== "recordedAt" && v !== undefined && v !== null).map(([k, v]) => [k, JSON.stringify(v)]));
+
+/**
+ * What an import would do to the live rows: which rows are new, which change (and in which
+ * fields), and which stored rows of the same program and source the workbook no longer has.
+ * `live` should already be limited to that program and source.
+ */
+export function compareWithLive(fresh: SetRecord[], live: SetRecord[], keyOf: (r: SetRecord) => string): LiveComparison {
+  const stored = new Map(live.map((r) => [keyOf(r), r]));
+  const freshKeys = new Set<string>();
+  const out: LiveComparison = { added: [], changed: [], unchanged: 0, leftover: [] };
+  for (const record of fresh) {
+    const key = keyOf(record);
+    freshKeys.add(key);
+    const was = stored.get(key);
+    if (!was) { out.added.push(record); continue; }
+    const a = comparable(record), b = comparable(was);
+    const fields = [...new Set([...a.keys(), ...b.keys()])].filter((k) => a.get(k) !== b.get(k)).sort();
+    if (fields.length) out.changed.push({ record, was, fields }); else out.unchanged++;
+  }
+  out.leftover = live.filter((r) => !freshKeys.has(keyOf(r)));
+  return out;
+}
+
+function printComparison(c: LiveComparison): void {
+  console.log(`\nAgainst the live table: ${c.added.length} new, ${c.changed.length} changed, ${c.unchanged} unchanged, ${c.leftover.length} only in the table`);
+  for (const r of c.added) console.log(`  new      ${r.date} ${r.exercise} | ${r.sets}`);
+  for (const { record: r, was, fields } of c.changed) {
+    console.log(`  changed  ${r.date} ${r.exercise} (${fields.join(", ")})${fields.includes("sets") ? ` | was ${was.sets} now ${r.sets}` : ""}`);
+  }
+  for (const r of c.leftover) console.log(`  leftover ${r.date} ${r.exercise} | ${r.sets}`);
+  if (c.leftover.length) console.log("  Leftover rows stay in the table unless the import runs with --prune.");
+}
+
 async function main(): Promise<void> {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { "dry-run": { type: "boolean", default: false }, program: { type: "string" }, sheet: { type: "string" } },
+    options: {
+      "dry-run": { type: "boolean", default: false }, program: { type: "string" }, sheet: { type: "string" },
+      prune: { type: "boolean", default: false },
+    },
   });
   const file = positionals[0];
-  if (!file) { console.log("Usage: npm run block -- <workbook.xlsx> [--dry-run] [--program NAME] [--sheet NAME]"); process.exit(1); }
+  if (!file) { console.log("Usage: npm run block -- <workbook.xlsx> [--dry-run] [--prune] [--program NAME] [--sheet NAME]"); process.exit(1); }
 
   const program = values.program ?? basename(file, extname(file)).replace(/[_-]+/g, " ").trim();
   const now = new Date().toISOString();
@@ -93,11 +143,26 @@ async function main(): Promise<void> {
     }
   }
 
-  if (values["dry-run"]) { console.log("\nDry run — nothing written."); return; }
-  const target = loadTableTarget();
+  // The comparison needs the storage string; a dry run without one still parses.
+  let target: ReturnType<typeof loadTableTarget> | undefined;
+  try { target = loadTableTarget(); } catch { target = undefined; }
+  if (!target) {
+    if (values["dry-run"]) { console.log("\nNo WORKOUTS_STORAGE: not compared with the live table.\nDry run — nothing written."); return; }
+    loadTableTarget(); // throws the missing-setting error
+    return;
+  }
   const repository = LiftRepository.fromConnectionString(target.storageConnectionString, target.userId);
   await repository.ensureTable();
-  console.log(`\nWritten: ${await repository.upsertMany(records)} rows`);
+  const keyOf = (r: SetRecord) => repository.keys(r).rowKey;
+  const live = (await repository.sets()).filter((r) => r.source === "block-log" && r.program === program);
+  const comparison = compareWithLive(records, live, keyOf);
+  printComparison(comparison);
+
+  if (values["dry-run"]) { console.log("\nDry run — nothing written."); return; }
+  // Only what differs is written, so an unchanged row keeps its recordedAt.
+  const toWrite = [...comparison.added, ...comparison.changed.map((c) => c.record)];
+  console.log(`\nWritten: ${toWrite.length ? await repository.upsertMany(toWrite) : 0} rows`);
+  if (values.prune && comparison.leftover.length) console.log(`Deleted: ${await repository.deleteSets(comparison.leftover)} leftover rows`);
 }
 
 const invokedDirectly = process.argv[1]?.endsWith("import-block-log.js");
