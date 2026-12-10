@@ -86,6 +86,26 @@ describe("evaluateSession", () => {
     expect(e.headline).toContain("better than expected");
   });
 
+  it("calls a heavier weight up when it beats the curve by less than a rep, a lighter one held", () => {
+    const row = (date: string, kg: number, reps: number) => session(date, "A", [ex("Row", "row", [{ kg, reps }])]);
+    const expect13 = expectedReps({ kg: 24, reps: 20 }, 28, undefined)!;
+    const reps = Math.ceil(expect13); // within a rep above the ~12.9 expected
+    expect(reps - expect13).toBeGreaterThan(0);
+    expect(reps - expect13).toBeLessThan(1);
+    const heavier = row("2026-12-01", 28, reps);
+    const up = evaluateSession({ session: heavier, sessions: [heavier, row("2026-11-24", 24, 20), row("2026-10-01", 40, 20)] }).exercises[0]!;
+    expect(up.outcome).toBe("up");
+    expect(up.headline).toContain("better than expected");
+    // The other way: 24 for one rep more than 28 × 13 predicts is no gain.
+    const lighterExpect = expectedReps({ kg: 28, reps: 13 }, 24, undefined)!;
+    const lighterReps = Math.ceil(lighterExpect);
+    expect(lighterReps - lighterExpect).toBeGreaterThan(0);
+    expect(lighterReps - lighterExpect).toBeLessThan(1);
+    const lighter = row("2026-12-01", 24, lighterReps);
+    const held = evaluateSession({ session: lighter, sessions: [lighter, row("2026-11-24", 28, 13), row("2026-10-01", 40, 30)] }).exercises[0]!;
+    expect(held.outcome).toBe("held");
+  });
+
   it("does not call a rep record when a heavier set had as many reps", () => {
     const history = [session("2026-11-10", "A", [incline("2", 28, 14), incline("2", 30, 16)])];
     const e = evaluateSession({ session: today, sessions: [today, ...history] }).exercises[0]!;

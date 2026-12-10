@@ -623,8 +623,9 @@ everything logged before it.
   assisted ones, where less is better, are never called heavier.
 - **A weight not used before** is compared with the nearest weight: the lift's rep curve
   (personal where the rep-max board supports one, else Wendler) says how many reps the
-  earlier set predicts at today's weight, and the outcome is better or worse than that by a
-  rep or more. Heavier than anything in six months is said so.
+  earlier set predicts at today's weight. A heavier weight that beats the prediction at all
+  is up (28 × 13 where the curve expects 12.9); a lighter one has to beat it by a full rep,
+  and a loss is a full rep short either way. Heavier than anything in six months is said so.
 - **Outcome per lift**, against last time: up, held, down, or a record when it beats every
   earlier set of a window at that weight (and no heavier set had as many reps), beats the
   window's best 1RM, or is the heaviest yet.

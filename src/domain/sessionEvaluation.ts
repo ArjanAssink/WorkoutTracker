@@ -405,7 +405,9 @@ function evaluateExercise(
     const heavier = workingKg > n.kg;
     if (exp !== undefined) {
       const d = round1(bestReps - exp);
-      outcome = d >= 1 ? "up" : d <= -1 ? "down" : "held";
+      // More weight and more reps than the curve predicts is progress, however small the margin;
+      // a lighter weight has to beat it by a full rep, and a loss always needs a full rep.
+      outcome = d >= 1 || (heavier && d > 0) ? "up" : d <= -1 ? "down" : "held";
       change = exp > 0 ? d / exp : 0;
       headline = `${todayText} — ${heavier ? "heavier" : "lighter"} than last time (${setText(n)}); the curve expects about ${Math.round(exp)}, so ${outcome === "up" ? "better than expected" : outcome === "down" ? "reps dropped more than expected" : "in line"}`;
     } else {
