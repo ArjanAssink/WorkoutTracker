@@ -194,7 +194,7 @@ tr.detail > td { padding: 2px 0 22px; }
 const KEY_STORAGE = "workout-tracker.apiKey", THEME_STORAGE = "workout-tracker.theme";
 const PAGE = 60;
 /* Filters live in the URL, so any view — and any open session — is a link. */
-const state = { notice: "", key: "", all: [], recordings: {}, range: "365", from: "", to: "", program: "", title: "", lift: "", query: "", shown: PAGE, open: new Set(), target: "", targetLift: "", evaluate: false, ratings: {} };
+const state = { notice: "", key: "", all: [], recordings: {}, range: "90", partial: false, from: "", to: "", program: "", title: "", lift: "", query: "", shown: PAGE, open: new Set(), target: "", targetLift: "", evaluate: false, ratings: {} };
 function readStored(n) { try { return localStorage.getItem(n) ?? ""; } catch { return ""; } }
 function writeStored(n, v) { try { v ? localStorage.setItem(n, v) : localStorage.removeItem(n); } catch {} }
 
@@ -413,7 +413,7 @@ function renderDetail(s) {
 function writeUrl() {
   const u = new URL(location.href); u.search = "";
   const p = u.searchParams;
-  if (state.range !== "365") p.set("range", state.range);
+  if (state.range !== "90") p.set("range", state.range);
   if (state.range === "custom") { if (state.from) p.set("from", state.from); if (state.to) p.set("to", state.to); }
   if (state.program) p.set("program", state.program);
   if (state.title) p.set("title", state.title);
@@ -466,23 +466,38 @@ function scrollToTarget() {
 }
 
 /* ---- load ---- */
+const getSessions = (query) => fetch(`/api/lifts/sessions${query}`, { headers: { "x-api-key": state.key } });
+/* The plain three-month view loads its own months first (a tenth of the bytes); the rest follows. */
+const quickStart = () => state.range === "90" && !state.target && !state.program && !state.title && !state.lift && !state.query;
+function showSpan() {
+  const first = state.all[state.all.length - 1], last = state.all[0];
+  document.getElementById("span-label").textContent = !first ? "" : state.partial ? `Last 3 months · loading older sessions…` : `${state.all.length} sessions · ${monthYear(first.date)} – ${monthYear(last.date)}`;
+}
+function accept(data) { state.all = data.sessions; state.recordings = { ...state.recordings, ...(data.recordings ?? {}) }; index(); showSpan(); }
 async function load() {
   const app = document.getElementById("app"), err = document.getElementById("error"); app.classList.add("stale"); err.hidden = true;
   try {
-    // Every session in one request — a few hundred — so every filter is instant.
-    const r = await fetch("/api/lifts/sessions", { headers: { "x-api-key": state.key } });
+    // Every session, a few hundred, so every filter is instant — after the first three months.
+    state.partial = quickStart();
+    const r = await getSessions(state.partial ? `?from=${shift(isoToday(), -90)}` : "");
     if (r.status === 401) { signOut("That key was rejected."); return; }
     if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
-    const data = await r.json();
-    state.all = data.sessions; state.recordings = data.recordings ?? {};
+    accept(await r.json());
     // Ratings take a moment (every session against its year): the list shows first, they fill in.
     fetch("/api/lifts/ratings", { headers: { "x-api-key": state.key } }).then((x) => (x.ok ? x.json() : null)).then((d) => { if (d) { state.ratings = d.ratings; renderList(); } }).catch(() => {});
-    index();
-    const first = state.all[state.all.length - 1], last = state.all[0];
-    document.getElementById("span-label").textContent = first ? `${state.all.length} sessions · ${monthYear(first.date)} – ${monthYear(last.date)}` : "";
     resolveTarget(); renderControls(); renderList(); writeUrl(); scrollToTarget();
+    if (state.partial) loadRest();
   } catch (e) { err.textContent = `Could not load sessions: ${e.message}`; err.hidden = false; }
   finally { app.classList.remove("stale"); window.workoutAppReady = true; document.dispatchEvent(new Event("workout-app-ready")); }
+}
+/* The full history behind the first three months: the lists, search and other ranges fill in; what is open stays open. */
+async function loadRest() {
+  try {
+    const r = await getSessions("");
+    if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
+    const data = await r.json();
+    state.partial = false; accept(data); renderControls(); renderList();
+  } catch (e) { state.partial = false; showSpan(); document.getElementById("span-label").textContent += " · older sessions could not load"; }
 }
 
 /* A filter change starts the list from the top; only a jump keeps a session opened and marked. */

@@ -578,7 +578,10 @@ session's id is its date (one per day so far); a second session on the same day 
 - **Filters** — range (3 m / 1 y / all / custom dates), program, session name, "sessions with
   this lift", and a text search over exercise names and notes. Each list counts what the other
   filters leave. Picking a program shows all of it, whatever the range said. Every filter and
-  the open session live in the URL, so any view is a link.
+  the open session live in the URL, so any view is a link. The page opens on **3 m**: with no
+  other filter or session in the URL it asks for those months first (`?from=`, about a tenth of
+  the full list) and shows them, then loads the whole history behind them for the other ranges,
+  the program list and search. A link with a session or another range loads everything at once.
 - **A row** shows the session's main-lift top sets, working sets, volume (external load ×
   reps — a pull-up's body is not counted) and the length of the watch's strength recording
   that day, if there was one.
