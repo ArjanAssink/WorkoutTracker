@@ -37,6 +37,9 @@ export interface ListOptions {
   limit?: number;
 }
 
+/** Month partitions read at once by {@link WorkoutRepository.listAll}. */
+const LIST_CONCURRENCY = 12;
+
 export class WorkoutRepository {
   constructor(
     private readonly client: TableClient,
@@ -123,25 +126,47 @@ export class WorkoutRepository {
    * table, which gets slower every month you keep using the app.
    */
   async *list(range: DateRange, options: ListOptions = {}): AsyncGenerator<Workout> {
-    const from = range.from.toISOString();
-    const to = range.to.toISOString();
     let remaining = options.limit ?? Number.POSITIVE_INFINITY;
 
     for (const month of monthsBetween(range.from, range.to)) {
       if (remaining <= 0) return;
-      const filter = odata`PartitionKey eq ${`${this.userId}|${month}`} and RowKey ge ${from} and RowKey lt ${to}`;
-      for await (const entity of this.client.listEntities<WorkoutEntity>({ queryOptions: { filter } })) {
-        if (options.activityType && entity.activityType !== options.activityType) continue;
-        yield toWorkout(entity);
+      for await (const workout of this.month(month, range, options.activityType)) {
+        yield workout;
         if (--remaining <= 0) return;
       }
     }
   }
 
+  /** One month partition's workouts in the range, oldest first. */
+  private async *month(month: string, range: DateRange, activityType?: string): AsyncGenerator<Workout> {
+    const filter = odata`PartitionKey eq ${`${this.userId}|${month}`} and RowKey ge ${range.from.toISOString()} and RowKey lt ${range.to.toISOString()}`;
+    for await (const entity of this.client.listEntities<WorkoutEntity>({ queryOptions: { filter } })) {
+      if (activityType && entity.activityType !== activityType) continue;
+      yield toWorkout(entity);
+    }
+  }
+
+  /**
+   * Every workout in the range, oldest first. Without a limit the month partitions are read
+   * several at a time — a range of years is hundreds of partitions, and one after another they
+   * took seconds. With a limit it walks them in order and stops early.
+   */
   async listAll(range: DateRange, options: ListOptions = {}): Promise<Workout[]> {
-    const out: Workout[] = [];
-    for await (const workout of this.list(range, options)) out.push(workout);
-    return out;
+    if (options.limit !== undefined) {
+      const out: Workout[] = [];
+      for await (const workout of this.list(range, options)) out.push(workout);
+      return out;
+    }
+    const months = monthsBetween(range.from, range.to);
+    const perMonth: Workout[][] = months.map(() => []);
+    let next = 0;
+    const worker = async (): Promise<void> => {
+      for (let i = next++; i < months.length; i = next++) {
+        for await (const w of this.month(months[i]!, range, options.activityType)) perMonth[i]!.push(w);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(LIST_CONCURRENCY, months.length) }, worker));
+    return perMonth.flat();
   }
 
   async delete(startedAt: string, id: string): Promise<void> {

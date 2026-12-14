@@ -53,14 +53,18 @@ export class BodyWeightRepository {
 
   /** Inclusive of both dates, oldest first. */
   async list(fromDate: string, toDate: string): Promise<BodyWeight[]> {
-    const out: BodyWeight[] = [];
-    for (let y = Number(fromDate.slice(0, 4)); y <= Number(toDate.slice(0, 4)); y++) {
+    // One query per year partition, all at once: a range back to 2011 was sixteen round trips in a row.
+    const years: number[] = [];
+    for (let y = Number(fromDate.slice(0, 4)); y <= Number(toDate.slice(0, 4)); y++) years.push(y);
+    const perYear = await Promise.all(years.map(async (y) => {
+      const rows: BodyWeight[] = [];
       const filter = odata`PartitionKey eq ${`${this.userId}|${y}`} and RowKey ge ${fromDate} and RowKey le ${toDate}`;
       for await (const e of this.client.listEntities<Entity>({ queryOptions: { filter } })) {
         const { partitionKey: _p, rowKey: _r, etag: _e, timestamp: _t, ...rest } = e as Entity & { etag?: string; timestamp?: string };
-        out.push(rest as unknown as BodyWeight);
+        rows.push(rest as unknown as BodyWeight);
       }
-    }
-    return out.sort((a, b) => a.date.localeCompare(b.date));
+      return rows;
+    }));
+    return perYear.flat().sort((a, b) => a.date.localeCompare(b.date));
   }
 }

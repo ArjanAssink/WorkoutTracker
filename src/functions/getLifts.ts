@@ -7,7 +7,7 @@ import {
 import type { LoggedSet } from "../ingest/blockLog.js";
 import { isAuthorised } from "../http/auth.js";
 import { ok, serverError, unauthorised } from "../http/responses.js";
-import { liftOf, type PrRecord } from "../storage/liftRepository.js";
+import { liftOf, type PrRecord, type SetRecord } from "../storage/liftRepository.js";
 import { getBodyWeightRepository, getLiftRepository, getSetbackRepository } from "./shared.js";
 
 /**
@@ -69,10 +69,11 @@ export async function getLifts(request: HttpRequest, context: InvocationContext)
 }
 
 /** The Strength page's whole report, read from storage — also part of the full data export. */
-export async function buildLiftsReport() {
+/** `preloaded.sets`: the `set` rows a caller already read, so the partition is not scanned twice. */
+export async function buildLiftsReport(preloaded: { sets?: SetRecord[] } = {}) {
   const lifts = await getLiftRepository();
   const [prs, repMaxes, tms, sets, setbacks] = await Promise.all([
-    lifts.prs(), lifts.repMaxes(), lifts.trainingMaxes(), lifts.sets(), getSetbackRepository().then((r) => r.list()),
+    lifts.prs(), lifts.repMaxes(), lifts.trainingMaxes(), preloaded.sets ?? lifts.sets(), getSetbackRepository().then((r) => r.list()),
   ]);
 
   // --- rep-max board and the per-lift personal curves ------------------------
