@@ -64,6 +64,7 @@ npm run sync                           # monthly: newest Health export zip in ~/
 npm run rescore -- --dry-run           # after any scoring change; then without --dry-run
 npm run lifts -- <workbook.xlsx> --as-of YYYY-MM-DD   # the long-term lift workbook
 npm run block -- <weekly-log.xlsx> --program "Name"    # a block's weekly log; lists new/changed/leftover vs live, --prune
+npm run archive -- <old-log.xlsx> …   # 2013–2015 logs: coached program, pull-up columns; --dry-run
 npm run add -- sessions.csv            # manual workout backfill
 npm run dedupe -- --dry-run            # the same session recorded twice (Wahoo + watch)
 WORKOUT_KEY=$(…) node scripts/dev/screenshot.cjs "$WORKOUTS_URL/api/strength" out.png dark
@@ -140,8 +141,14 @@ against every other, and relabelling a slug changes identity.
    a copy is beside the snapshot. After changing `LIFT_RULES`, re-run the imports and delete
    the rows whose keys the parse no longer produces — the old slug's rows stay otherwise. Set rows now carry
    `variant` (the `N.` bench notch, `exerciseVariant`); the Strength page's lift picker splits
-   a lift by it (README "Exercise names and variants"). The rest of the personal archive (RP, AtS 1.0, 5/3/1, Greyskull, RPT, free-text
-   logs, 2011–2025) is sorted in its gitignored folder's INVENTORY.md and still needs parsers.
+   a lift by it (README "Exercise names and variants").
+   **2013–2015** (2026-12-15): `npm run archive -- *.xlsx` (`src/ingest/archiveLog.ts`, source
+   `archive-log`) — the 2015 coached program (Macrocycles 2–4) in full, and only the pull-up /
+   chin-up columns of the 2013 Greyskull, 2014 RPT and 2014 GZCL trackers; 569 rows live, a
+   snapshot from just before beside the others. Macrocycle 2's first five sessions have no
+   dates and are not stored. The rest of the personal archive (RP, AtS 1.0, 5/3/1, the other
+   columns of those trackers, free-text logs, 2011–2025) is sorted in its gitignored folder's
+   INVENTORY.md and still needs parsers.
    Every lift record carries `sourceFile` + `sourceCells` (README "Where every number came
    from"); every live row has them. The setbacks timeline (injuries, illness and
    other reasons from the log notes, with file + cell per note) is derived in that folder

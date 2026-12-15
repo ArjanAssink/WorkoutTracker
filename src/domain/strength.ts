@@ -42,6 +42,8 @@ const LIFT_RULES: Array<[RegExp, Lift]> = [
   [/bow bar|buffalo/i, { slug: "buffalo-bench", label: "Buffalo bar bench", family: "bench" }],
   [/\brb\b.*incline/i, { slug: "rb-incline-bench", label: "RB incline bench", family: "bench" }],
   [/incline.*db|db.*incline/i, { slug: "incline-db-press", label: "Incline DB press", family: "bench" }],
+  // Dumbbells are not the barbell: a 35 kg dumbbell press on the bench chart would be nonsense.
+  [/\b(db|dumbbells?)\b.*bench|bench.*\b(db|dumbbells?)\b/i, { slug: "db-bench-press", label: "DB bench press", family: "bench" }],
   [/straight bar.*bench|^bench$|bench press/i, { slug: "bench", label: "Bench press", family: "bench" }],
   [/\bsg\b.*rdl|snatch.*grip.*rdl/i, { slug: "sg-rdl", label: "Snatch-grip RDL", family: "deadlift" }],
   [/\brdl\b|romanian/i, { slug: "rdl", label: "Romanian deadlift", family: "deadlift" }],
@@ -53,6 +55,9 @@ const LIFT_RULES: Array<[RegExp, Lift]> = [
   [/assist.*(pull|chin)/i, { slug: "assisted-pull-up", label: "Assisted pull-up", family: "pull" }],
   [/chin.?ups?/i, { slug: "chin-up", label: "Chin-up", family: "pull" }],
   [/pull.?ups?/i, { slug: "pull-up", label: "Pull-up", family: "pull" }],
+  // 2013–2014 logs say "Chins" and "Weighted Chin"; "chin tuck" (a neck drill) is not one; after pull-ups, so
+  // "Wide grip pullups na chins" stays a pull-up.
+  [/\bchins\b|\bweighted chin\b/i, { slug: "chin-up", label: "Chin-up", family: "pull" }],
   [/t-?bar row/i, { slug: "t-bar-row", label: "T-bar row", family: "row" }],
   [/landmine row/i, { slug: "landmine-row", label: "One-arm landmine row", family: "row" }],
 ];

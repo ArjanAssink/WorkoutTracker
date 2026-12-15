@@ -87,7 +87,7 @@ export function compareWithLive(fresh: SetRecord[], live: SetRecord[], keyOf: (r
   return out;
 }
 
-function printComparison(c: LiveComparison): void {
+export function printComparison(c: LiveComparison): void {
   console.log(`\nAgainst the live table: ${c.added.length} new, ${c.changed.length} changed, ${c.unchanged} unchanged, ${c.leftover.length} only in the table`);
   for (const r of c.added) console.log(`  new      ${r.date} ${r.exercise} | ${r.sets}`);
   for (const { record: r, was, fields } of c.changed) {

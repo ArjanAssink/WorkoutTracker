@@ -492,6 +492,31 @@ npm run sbs -- "SBS Hypertrophy Template June 2021.xlsx" "AtS 2.0 last set RIR M
 - Text weights, substitutions in the Video column, notes and session remarks are kept in the
   row's notes, word for word.
 
+### The older logs (2013–2015)
+
+`npm run archive -- <workbook.xlsx> … [--dry-run] [--verbose]` (`src/ingest/archiveLog.ts`,
+source `archive-log`) reads two kinds of older log, told apart by their headers, never by
+file name. Like the weekly log's import it compares with the live rows first and writes only
+what is new or changed.
+
+- **A coached program sheet** ("Training": Session | Exercise | Periodization | Increment)
+  is read in full. One block of exercise rows per session letter, a row of dates above each
+  block, one column per session, each cell `weight x reps x sets` (`52,5x8x3`, `BWx10x2`)
+  or explicit sets (`16x3,14x8,7`). The intake column and any column without a date are
+  skipped. A sheet copied forward from the previous block keeps that block's columns on the
+  right: a date that goes backwards ends the block, unless changing its year puts it in
+  order (`2012-02-18` among 2015 dates), which is fixed and reported. A short text in an
+  undated column of a row (`DB BP`) marks the row switching exercise; the values to its
+  left are the old exercise's (`BEFORE_SWITCH`). The order label (`1b)`) and a
+  `(was eerst …)` aside are dropped from the name.
+- **Per-row trackers** are read for their **pull-up and chin-up columns only**
+  (`COLUMN_LAYOUTS`): each set's reps and, when it has one, its own weight; a set count ×
+  reps at a weight; a name written under a session's row with its reps (`6,5,3`). A text
+  weight ("wide grip") or none is bodyweight. `5 (grip failed)` is five reps with a note.
+  The rest of those trackers still needs a reader.
+- "Chins" and "Weighted Chin" are chin-ups; a dumbbell bench press is `db-bench-press`,
+  never the barbell bench.
+
 ### Exercise names and variants
 
 Names are stored exactly as written. An `N.` in the name — `2. Incline DB Press`,
