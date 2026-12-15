@@ -711,7 +711,13 @@ function round2(n: number): number { return Math.round(n * 100) / 100; }
 export function ratingsFor(
   sessions: readonly LiftSession[], prLog?: EvaluationInput["prLog"], curves?: EvaluationInput["curves"],
 ): Record<string, Pick<Rating, "key" | "label" | "score" | "percentile" | "against">> {
-  const scores = sessionScores(sessions, prLog, curves);
+  return ratingsFromScores(sessionScores(sessions, prLog, curves));
+}
+
+/** {@link ratingsFor} from scores already computed, so a cache of them serves the list too. */
+export function ratingsFromScores(
+  scores: ReadonlyMap<string, { date: string; score: number }>,
+): Record<string, Pick<Rating, "key" | "label" | "score" | "percentile" | "against">> {
   const out: Record<string, Pick<Rating, "key" | "label" | "score" | "percentile" | "against">> = {};
   for (const [id, s] of scores) out[id] = { ...band(s.score, priorScoresFor(scores, s.date)), score: s.score };
   return out;

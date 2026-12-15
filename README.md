@@ -21,6 +21,12 @@ always-free allowances at personal volume.
 All but `/api/health` require the shared secret in an `x-api-key` header
 (an `Authorization: Bearer <key>` header also works).
 
+Every response — pages, scripts and JSON — leaves compressed (brotli, else gzip) when the
+client accepts it: one post-invocation hook, `src/functions/compression.ts`, so a handler
+never compresses by itself. Bodies under 1 kB, images and anything already encoded (the
+export) pass through untouched. The full workout list and the lifting log's history are
+megabytes of JSON; compressed they are a tenth of that.
+
 | Method | Route           | Purpose |
 | ------ | --------------- | ------- |
 | `POST` | `/api/workouts` | Record one workout. |
@@ -606,6 +612,15 @@ session's id is its date (one per day so far); a second session on the same day 
   `?evaluate=1` beside `session` opens the session with its evaluation showing.
 
 ### Evaluating a session
+
+**Speed.** An evaluation needs every set row and every session's score, and scoring the
+whole history takes about half a second. Both are kept between requests: the lift rows as
+one snapshot in `LiftRepository` (`snapshot()`), the sessions, curves and scores beside it
+(`loadLiftHistory`). The `lifts` table carries a version marker (PartitionKey `<user>|meta`,
+RowKey `version`) that `upsertMany` and `deleteSets` move on every write, the importers
+included; each request reads that one row and rebuilds only when it moved, or after an
+hour. An edit made in the table by hand shows within the hour — or write through the
+repository.
 
 Every session — in the lifting log, under a strength workout on the Workouts page, and the
 newest on the dashboard's "Last lift" card — has an **Evaluate workout** button. It asks

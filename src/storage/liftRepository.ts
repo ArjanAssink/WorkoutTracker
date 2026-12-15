@@ -98,7 +98,21 @@ function slugify(text: string): string {
   return text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }
 
+/** The rows every lift page is built from, as of one version of the table. */
+export interface LiftSnapshot {
+  readonly version: string;
+  readonly sets: readonly SetRecord[];
+  readonly prs: readonly PrRecord[];
+  readonly repMaxes: readonly RepMaxRecord[];
+}
+
+/** A snapshot is re-read at least this often, so an edit made outside this class still shows. */
+export const SNAPSHOT_MAX_AGE_MS = 60 * 60_000;
+
 export class LiftRepository {
+  /** The last snapshot read by this process; reused while the table's version marker is unchanged. */
+  private cached: { version: string; loadedAt: number; data: Promise<LiftSnapshot> } | undefined;
+
   constructor(
     private readonly client: TableClient,
     private readonly userId: string,
@@ -139,7 +153,48 @@ export class LiftRepository {
         written += chunk.length;
       }
     }
+    if (written) await this.touch();
     return written;
+  }
+
+  private get versionKey() { return { partitionKey: `${this.userId}|meta`, rowKey: "version" }; }
+
+  /**
+   * Marks the table changed. Every write here calls it, the importers included, so each
+   * instance's cached snapshot is dropped on its next read — whichever process wrote.
+   */
+  private async touch(): Promise<void> {
+    const version = `${new Date().toISOString()}|${Math.random().toString(36).slice(2, 10)}`;
+    await this.client.upsertEntity({ ...this.versionKey, version }, "Replace");
+    this.cached = undefined;
+  }
+
+  /** The table's version marker: one point read. "none" until the first write that sets it. */
+  async version(): Promise<string> {
+    try {
+      const e = await this.client.getEntity<{ version?: string }>(this.versionKey.partitionKey, this.versionKey.rowKey);
+      return e.version ?? "none";
+    } catch (error) {
+      if ((error as { statusCode?: number }).statusCode === 404) return "none";
+      throw error;
+    }
+  }
+
+  /**
+   * Sets, PRs and rep maxes as one snapshot, read from the table only when its version marker
+   * has moved (or the snapshot is an hour old). Concurrent callers share one read. Callers must
+   * not mutate what it returns.
+   */
+  async snapshot(): Promise<LiftSnapshot> {
+    const version = await this.version();
+    const c = this.cached;
+    if (c && c.version === version && Date.now() - c.loadedAt < SNAPSHOT_MAX_AGE_MS) return c.data;
+    const data = Promise.all([this.readSets(), this.readPrs(), this.readRepMaxes()])
+      .then(([sets, prs, repMaxes]) => Object.freeze({ version, sets, prs, repMaxes }));
+    const entry = { version, loadedAt: Date.now(), data };
+    this.cached = entry;
+    data.catch(() => { if (this.cached === entry) this.cached = undefined; });
+    return data;
   }
 
   /** Deletes `set` rows by their keys; the block importer's `--prune` passes the rows the workbook no longer produces. */
@@ -148,6 +203,7 @@ export class LiftRepository {
     for (let i = 0; i < keys.length; i += 100) {
       await this.client.submitTransaction(keys.slice(i, i + 100).map((k) => ["delete", k] as const));
     }
+    if (keys.length) await this.touch();
     return keys.length;
   }
 
@@ -161,15 +217,19 @@ export class LiftRepository {
     return out;
   }
 
-  async prs(): Promise<PrRecord[]> {
+  async prs(): Promise<PrRecord[]> { return [...(await this.snapshot()).prs]; }
+  async repMaxes(): Promise<RepMaxRecord[]> { return [...(await this.snapshot()).repMaxes]; }
+  async sets(): Promise<SetRecord[]> { return [...(await this.snapshot()).sets]; }
+
+  private async readPrs(): Promise<PrRecord[]> {
     return (await this.scan<PrRecord>(`${this.userId}|pr`)).sort((a, b) => a.date.localeCompare(b.date));
   }
 
-  async repMaxes(): Promise<RepMaxRecord[]> {
+  private async readRepMaxes(): Promise<RepMaxRecord[]> {
     return (await this.scan<RepMaxRecord>(`${this.userId}|repmax`)).sort((a, b) => a.lift.localeCompare(b.lift) || a.reps - b.reps);
   }
 
-  async sets(): Promise<SetRecord[]> {
+  private async readSets(): Promise<SetRecord[]> {
     return (await this.scan<SetRecord>(`${this.userId}|set`)).sort((a, b) => a.date.localeCompare(b.date) || a.lift.localeCompare(b.lift));
   }
 

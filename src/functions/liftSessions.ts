@@ -2,11 +2,12 @@ import { app, type HttpRequest, type HttpResponseInit, type InvocationContext } 
 import { config } from "../config/index.js";
 import { applyStrengthPoints, buildSessions, filterSessions, parseSessionFilter, recordingsByDay, sessionIndex, type SessionRecording } from "../domain/liftSessions.js";
 import { READINESS_LEAD_IN_DAYS, readiness } from "../domain/readiness.js";
-import { evaluateSession, historyIndex, priorScoresFor, ratingDistribution, ratingsFor, sessionScores } from "../domain/sessionEvaluation.js";
+import { evaluateSession, historyIndex, priorScoresFor, ratingDistribution, ratingsFromScores, sessionScores } from "../domain/sessionEvaluation.js";
 import { fitPersonalCurve, type PersonalCurve } from "../domain/strength.js";
 import { isAuthorised } from "../http/auth.js";
 import { badRequest, notFound, ok, serverError, unauthorised } from "../http/responses.js";
 import { buildLiftsReport } from "./getLifts.js";
+import type { LiftSnapshot } from "../storage/liftRepository.js";
 import { getLiftRepository, getRecoveryRepository, getRepository } from "./shared.js";
 
 /**
@@ -81,15 +82,38 @@ export async function liftEvaluation(request: HttpRequest, context: InvocationCo
 /** How far back the recordings reach for the typical session; the readiness load needs 180 days. */
 const RECORDINGS_LEAD_IN_DAYS = 400;
 
-/** Every session, the PR log and the per-lift rep curves: what an evaluation is made from. */
-async function loadLiftHistory() {
-  const lifts = await getLiftRepository();
-  const [rows, prs, repMaxes] = await Promise.all([lifts.sets(), lifts.prs(), lifts.repMaxes()]);
+/** Every session, the PR log, the per-lift rep curves and each session's score: what an evaluation is made from. */
+interface LiftHistory {
+  sessions: ReturnType<typeof buildSessions>;
+  prLog: Array<{ date: string; lift: string; kg: number; reps: number }>;
+  curves: Map<string, PersonalCurve>;
+  /** Scoring all sessions is the expensive part (~0.5 s); done once per snapshot, on first use. */
+  scores: () => Map<string, { date: string; score: number }>;
+  index: () => ReturnType<typeof historyIndex>;
+}
+
+/** One history per table snapshot: it changes only when a write moves the table's version marker. */
+const histories = new WeakMap<LiftSnapshot, LiftHistory>();
+
+async function loadLiftHistory(): Promise<LiftHistory> {
+  const snapshot = await (await getLiftRepository()).snapshot();
+  const cached = histories.get(snapshot);
+  if (cached) return cached;
   const points = new Map<string, Array<{ reps: number; kg: number }>>();
-  for (const r of repMaxes) (points.get(r.lift) ?? points.set(r.lift, []).get(r.lift)!).push({ reps: r.reps, kg: r.kg });
+  for (const r of snapshot.repMaxes) (points.get(r.lift) ?? points.set(r.lift, []).get(r.lift)!).push({ reps: r.reps, kg: r.kg });
   const curves = new Map<string, PersonalCurve>();
   for (const [slug, p] of points) { const c = fitPersonalCurve(p); if (c) curves.set(slug, c); }
-  return { sessions: buildSessions(rows), prLog: prs.map((p) => ({ date: p.date, lift: p.lift, kg: p.kg, reps: p.reps })), curves };
+  const sessions = buildSessions([...snapshot.sets]);
+  const prLog = snapshot.prs.map((p) => ({ date: p.date, lift: p.lift, kg: p.kg, reps: p.reps }));
+  let scores: Map<string, { date: string; score: number }> | undefined;
+  let index: ReturnType<typeof historyIndex> | undefined;
+  const history: LiftHistory = {
+    sessions, prLog, curves,
+    scores: () => (scores ??= sessionScores(sessions, prLog, curves)),
+    index: () => (index ??= historyIndex(sessions, prLog)),
+  };
+  histories.set(snapshot, history);
+  return history;
 }
 
 /**
@@ -100,8 +124,7 @@ export async function liftRatings(request: HttpRequest, context: InvocationConte
   const settings = config();
   if (!isAuthorised(request, settings.ingestApiKey)) return unauthorised();
   try {
-    const { sessions, prLog, curves } = await loadLiftHistory();
-    return ok({ ratings: ratingsFor(sessions, prLog, curves) });
+    return ok({ ratings: ratingsFromScores((await loadLiftHistory()).scores()) });
   } catch (error) {
     context.error("Failed to rate the sessions", error);
     return serverError("Failed to rate the sessions");
@@ -109,7 +132,8 @@ export async function liftRatings(request: HttpRequest, context: InvocationConte
 }
 
 export async function buildEvaluation(id: string | undefined) {
-  const { sessions, prLog, curves } = await loadLiftHistory();
+  const history = await loadLiftHistory();
+  const { sessions, prLog, curves } = history;
   const session = id ? sessions.find((s) => s.id === id) : sessions[0];
   if (!session) return undefined;
 
@@ -130,11 +154,11 @@ export async function buildEvaluation(id: string | undefined) {
   const recovery = status && status.ageDays === 0 ? status.band : undefined;
 
   // The rating is placed among the year before, scored the same way the list's column is.
-  const scores = sessionScores(sessions, prLog, curves);
+  const scores = history.scores();
   const priorScores = priorScoresFor(scores, session.date);
   const distribution = ratingDistribution(scores, session.date);
   const evaluation = evaluateSession({
-    session, sessions, curves, recordings, prLog, priorScores, index: historyIndex(sessions, prLog),
+    session, sessions, curves, recordings, prLog, priorScores, index: history.index(),
     ...(recovery ? { recovery } : {}),
   });
   return { ...evaluation, ...(distribution ? { distribution } : {}), recording: recordings[session.date]?.[0] ?? null, timeZone: TIMEZONE };

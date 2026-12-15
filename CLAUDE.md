@@ -367,6 +367,15 @@ malformed envelope still returns 400. Keep that asymmetry.
   other pages deep-link with `?session=<date>&lift=<slug>`, so keep that contract. The Strength
   page builds those links from `source: "block-log"` points and `RepMaxCell.session`; the
   Workouts page from `?index=1`, joining strength workouts by their Amsterdam calendar day.
+- **Lift rows are cached per instance behind a version marker** (`lifts` table, PK
+  `<user>|meta`, RK `version`), moved by every `LiftRepository` write. A request reads the
+  marker and reuses the snapshot (and the session scores built from it) while it is
+  unchanged, or for an hour. Write lift rows only through the repository, or the pages
+  show the old rows for up to an hour. Snapshots are shared: never mutate what
+  `snapshot()` returns.
+- **Responses are compressed by one hook** (`functions/compression.ts`, brotli/gzip by
+  Accept-Encoding, text types over 1 kB). Don't compress in a handler; one that does must
+  set `content-encoding`, which the hook leaves alone.
 - **Strength is its own page, table and importers** (`strength.ts`, `liftRepository.ts`,
   `scripts/import-lifts.ts`, `scripts/import-block-log.ts`). Four record kinds share the
   `lifts` table by partition; `set` rows hold every logged set as written (JSON in a
