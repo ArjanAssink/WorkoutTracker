@@ -155,12 +155,20 @@ final class WorkoutRecorder: ObservableObject {
             open()
         } else {
             openWhenActive = true
+            // Once a day at most: a strap on its charger connects too, and reconnects
+            // over and over. The screen still opens when the app comes up.
+            let defaults = UserDefaults.standard
+            if let last = defaults.object(forKey: Self.connectAlertDayKey) as? Date,
+               Calendar.current.isDateInToday(last) { return }
+            defaults.set(Date(), forKey: Self.connectAlertDayKey)
             let content = UNMutableNotificationContent()
             content.title = "\(name) connected"
             content.body = "Tap to record a workout."
             schedule("strap-connected", content, after: 1)
         }
     }
+
+    private static let connectAlertDayKey = "strapConnectedAlertDay"
 
     /// From the app's foreground hook.
     func becameActive() {

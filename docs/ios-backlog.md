@@ -206,7 +206,9 @@ time. Recording here puts both on one workout, saved to Health by the app itself
   connection to the remembered strap (only if Bluetooth was allowed before — no prompt at launch).
   A new connection while idle opens the record screen; from the background it posts "Polar OH1 …
   connected — tap to record" and opens the screen when the app comes up. Closing the screen keeps
-  the connection, so it doesn't pop straight back; the next switch-on does. *Inferred:* the pending
+  the connection, so it doesn't pop straight back; the next switch-on does.
+  The background notification is sent at most once per calendar day (2026-12-16): the OH1 also
+  connects while on its charger, and kept sending it. *Inferred:* the pending
   connect wakes a suspended app (bluetooth-central); not after a swipe-away.
 - **Strap battery** (2026-12-01): every battery read is kept with its time (survives the strap
   switching off). At End the last known level goes on the recording (shown in review, saved on the
