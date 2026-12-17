@@ -137,9 +137,11 @@
   const fmtDate = (iso, opts) => new Date(`${iso}T12:00:00Z`).toLocaleDateString(undefined, { ...opts, timeZone: "UTC" });
   const monthYear = (iso) => fmtDate(iso, { month: "short", year: "numeric" });
   const kg = (v) => (v === "bw" ? "BW" : v === undefined ? "" : `${Math.round(v * 100) / 100}`);
-  const setText = (s) => (s.kg === undefined ? `${s.reps}` : `${kg(s.kg)} × ${s.reps}`);
+  // The load carries its unit so "5 kg × 20" can never be read as five reps of twenty; BW stands alone.
+  const loadText = (v) => (v === "bw" ? "BW" : `${kg(v)} kg`);
+  const setText = (s) => (s.kg === undefined ? `${s.reps}` : `${loadText(s.kg)} × ${s.reps}`);
   /* Evaluation sets carry 0 for "no load": they read as reps alone. */
-  const plainText = (s) => (s.kg ? `${kg(s.kg)} × ${s.reps}` : `${s.reps} reps`);
+  const plainText = (s) => (s.kg ? `${loadText(s.kg)} × ${s.reps}` : `${s.reps} reps`);
   const tonnes = (v) => (v >= 10000 ? `${(v / 1000).toFixed(0)} t` : v >= 1000 ? `${(v / 1000).toFixed(1)} t` : `${Math.round(v)} kg`);
   function duration(seconds) { const total = Math.round(seconds / 60), h = Math.floor(total / 60), m = total % 60; return h === 0 ? `${m} min` : `${h}h ${String(m).padStart(2, "0")}`; }
   const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, "0")}`;
@@ -224,9 +226,9 @@
     });
     wrap.append(ol);
     wrap.append(el("div", { class: "legend-line" },
-      el("span", { class: "set top", text: "100 × 5" }), "top set — the highest estimated 1RM",
-      el("span", { class: "set assumed", text: "100 × 5" }), "prescribed, not written",
-      el("span", { class: "set sub" }, "40 × 5", el("sup", { text: "rp" })), "rest-pause / myo",
+      el("span", { class: "set top", text: "100 kg × 5" }), "top set — the highest estimated 1RM",
+      el("span", { class: "set assumed", text: "100 kg × 5" }), "prescribed, not written",
+      el("span", { class: "set sub" }, "40 kg × 5", el("sup", { text: "rp" })), "rest-pause / myo",
       lastTime ? el("span", { text: "▲ ▼ the top set's e1RM against the previous session of the same name" }) : null));
     if (s.sourceFile) wrap.append(el("div", { class: "sess-foot", text: `From ${s.sourceFile} — hover an exercise for its cells.` }));
     return wrap;
