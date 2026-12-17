@@ -117,7 +117,9 @@ struct SyncView: View {
         let info = Bundle.main.infoDictionary
         let version = info?["CFBundleShortVersionString"] as? String ?? "?"
         let number = info?["CFBundleVersion"] as? String ?? "?"
-        return "\(version) (\(number))"
+        // Xcode Cloud builds carry their commit; a build from the Mac says so instead.
+        let commit = info?["WorkoutSyncCommit"] as? String
+        return "\(version) (\(number)) · " + (commit.map { "commit \($0)" } ?? "built on the Mac")
     }
 }
 

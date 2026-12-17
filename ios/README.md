@@ -75,6 +75,10 @@ One-time setup:
 5. Start a build. On the phone: TestFlight app → Workout Sync → Install. Later builds
    update from there (or automatically).
 
+The sync screen's last line says which build is installed: `0.6 (1003) · commit 5f1628f`
+for a cloud build (1000 + Xcode Cloud's build number, and the commit it was built from — the
+same short hash GitHub shows), `0.6 (18) · built on the Mac` for a build from Xcode.
+
 Release notes per build are not needed for internal testers. A failed build mails you the
 log; the usual causes are a missing environment variable (the script names it) or a Swift
 error.

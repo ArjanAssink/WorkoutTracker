@@ -16,9 +16,15 @@ cd "$CI_PRIMARY_REPOSITORY_PATH/ios"
 # What Local.xcconfig holds on the Mac.
 printf 'DEVELOPMENT_TEAM = %s\nBUNDLE_ID_PREFIX = %s\n' "$DEVELOPMENT_TEAM" "$BUNDLE_ID_PREFIX" > Local.xcconfig
 
-# TestFlight wants a higher build number on every upload; Xcode Cloud's own counter only goes up.
+# TestFlight wants a higher build number on every upload; Xcode Cloud's own counter only goes
+# up. 1000 + it, so a cloud build always reads higher than the repo's number used on the Mac.
 if [ -n "${CI_BUILD_NUMBER:-}" ]; then
-  sed -i '' "s/CURRENT_PROJECT_VERSION: \"[0-9]*\"/CURRENT_PROJECT_VERSION: \"$CI_BUILD_NUMBER\"/" project.yml
+  sed -i '' "s/CURRENT_PROJECT_VERSION: \"[0-9]*\"/CURRENT_PROJECT_VERSION: \"$((1000 + CI_BUILD_NUMBER))\"/" project.yml
+fi
+
+# The commit it was built from, shown under the build number on the sync screen.
+if [ -n "${CI_COMMIT:-}" ]; then
+  /usr/libexec/PlistBuddy -c "Add :WorkoutSyncCommit string $(printf %.7s "$CI_COMMIT")" WorkoutSync/Info.plist
 fi
 
 export HOMEBREW_NO_AUTO_UPDATE=1
