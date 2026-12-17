@@ -47,3 +47,34 @@ first time, iOS downloads its English speech model, which takes a moment. The an
 out on the phone; "Data used" under it shows exactly what the server sent. "New" starts a fresh
 conversation; follow-ups otherwise keep the earlier ones in mind until the model runs out of
 room, when it starts over by itself. Backlog item 16; README "Asking the phone".
+
+## Xcode Cloud → TestFlight (paid account)
+
+Builds on Apple's machines from GitHub and lands in TestFlight: no Mac, no cable, and a
+build lasts 90 days instead of 7. `ci_scripts/ci_post_clone.sh` does the repo's part — it
+writes `Local.xcconfig` from the workflow's environment, sets the build number to Xcode
+Cloud's own counter and runs XcodeGen, because the project is not in the repo.
+
+One-time setup:
+
+1. Xcode → Settings → Accounts: the paid team. In `Local.xcconfig` set `DEVELOPMENT_TEAM` to
+   it (and `BUNDLE_ID_PREFIX`, if the free-team prefix should change), `xcodegen`, then Run
+   on the phone once — automatic signing registers the app ID with HealthKit, background
+   delivery and the Bluetooth background mode under the paid team.
+2. App Store Connect → Apps → + → New App: iOS, any name, the bundle ID from step 1. It is
+   never published; TestFlight needs the record.
+3. Xcode → Integrate → Create Workflow… (Product → Xcode Cloud), product WorkoutSync. Grant
+   access to the GitHub repository when asked.
+4. Edit the workflow:
+   - **Environment**: Xcode 26 (latest release); variables `DEVELOPMENT_TEAM` and
+     `BUNDLE_ID_PREFIX` with the values from `Local.xcconfig`.
+   - **Start condition**: branch changes on `main`, *files and folders* → `ios/` only, so a
+     backend push does not spend build minutes.
+   - **Action**: Archive, iOS, distribution **TestFlight (Internal Testing Only)**.
+   - **Post-action**: TestFlight Internal Testing, add yourself as a tester.
+5. Start a build. On the phone: TestFlight app → Workout Sync → Install. Later builds
+   update from there (or automatically).
+
+Release notes per build are not needed for internal testers. A failed build mails you the
+log; the usual causes are a missing environment variable (the script names it) or a Swift
+error.

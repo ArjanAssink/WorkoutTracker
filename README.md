@@ -447,7 +447,7 @@ carry `repeat` 2, 3, … and a RowKey suffix, so neither is a clash.
 Pull-ups and chin-ups are a family of their own. The log's number is the added load (0 is
 bodyweight). The estimate is made on the whole load moved — the weigh-in nearest the session
 (within ten days) plus that load — and the page shows that total, with the split beside it:
-"105 kg × 5 (80 body + 25)". The tooltip also gives the added load and its e1RM. A session
+"100 kg × 5 (75 body + 25)". The tooltip also gives the added load and its e1RM. A session
 with no weigh-in nearby is left off, since its total is unknown. The API keeps `kg` and
 `e1rm` as the added load and carries the total as `loadKg`. Weight-assisted
 variants are stored but never charted; their number is assistance, not load. Accessory
@@ -1269,7 +1269,7 @@ The import loads it automatically and prints what it is using, so a wrong value 
 rather than silent:
 
 ```
-Effort profile: resting 52 bpm, max 179 bpm
+Effort profile: resting 60 bpm, max 190 bpm
 ```
 
 Resting heart rate is in Health under **Browse → Heart → Resting Heart Rate** — use the

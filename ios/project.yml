@@ -1,5 +1,6 @@
 # XcodeGen spec — generates WorkoutSync.xcodeproj (gitignored). Run `xcodegen` in ios/.
 # Team ID and bundle prefix come from Local.xcconfig (gitignored; copy the .example).
+# Xcode Cloud writes that file itself: ci_scripts/ci_post_clone.sh.
 name: WorkoutSync
 options:
   deploymentTarget:

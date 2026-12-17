@@ -127,7 +127,7 @@ against every other, and relabelling a slug changes identity.
 - **Lifting**: PR comparisons use a **personal rep curve** per lift (10RM sits at 85% of
   the single, not Epley's 75%); Wendler (= Epley) elsewhere; sets >10 reps are hollow.
   "Bow bar" = buffalo bar. The long-term sheet's "Squat" column mixes SSB and straight bar
-  (its 145×10 is SSB) — unresolved, user to decide.
+  (its heaviest 10-rep entry is SSB) — unresolved, user to decide.
 - Weekly logs: sessions not taken to failure; treat e1RM from them as a floor.
 
 ## In flight (pick up here)
@@ -157,7 +157,7 @@ against every other, and relabelling a slug changes identity.
    the chart"). `SETBACK_RELEVANT` in strength.html mirrors `RELEVANT` in `domain/setbacks.ts`.
 1. **Block-log importer is live** (`npm run block -- file.xlsx --program NAME`; see
    README "The weekly log"). Still open: the long-term sheet's "Squat" column mixes SSB and
-   straight bar (145×10 is SSB); the `set` rows are only read for their top set so far —
+   straight bar (its heaviest 10-rep entry is SSB); the `set` rows are only read for their top set so far —
    volume, per-session tonnage and the accessory lifts are stored but not shown (the lifting
    log `/api/log` now shows all of it per session). Supersets come from the boxes drawn around
    result cells (`readBorders`, `boxGroups`; live since 2026-11-30, snapshot beside the others).
@@ -352,7 +352,7 @@ malformed envelope still returns 400. Keep that asymmetry.
 - **Changing the scoring model means `npm run rescore`, not a re-import.** It reads the
   table, sorts, scores each row against the peaks before it, and rewrites only what changed.
   The observed max must be within 25 bpm of the fallback to be trusted — a sparse early year
-  of easy sessions "observed" 108 bpm and would have made every moderate workout maximal.
+  of easy sessions "observed" a max far below the real one and would have made every moderate workout maximal.
 - **`typicalEffort` is per week, against the twelve before it**, not the request window;
   absent under four prior weeks. The dashboard and the Telegram line both read it. So is
   `report.baseline` (headline typical sessions/duration). `weekly.comparisonFrom` in
