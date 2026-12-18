@@ -457,6 +457,10 @@ their own importer, which takes any number of files; each file is one program:
 npm run sbs -- "SBS Hypertrophy Template June 2021.xlsx" "AtS 2.0 last set RIR March 2020.xlsx" --dry-run --verbose
 ```
 
+Like the weekly log's import it compares with the live rows of those programs first, writes
+only new and changed rows, and lists the stored rows the workbooks no longer produce;
+`--prune` deletes those (after a lift rule or a swap reading moved their key).
+
 - **Two layouts**, told apart by the header: *rep-out* (a number of reps on the last set)
   and *last set RIR* (sets completed, RIR on the last set).
 - **A bare number** in the rep-out result is the AMRAP last set. The normal sets before it
@@ -475,7 +479,14 @@ npm run sbs -- "SBS Hypertrophy Template June 2021.xlsx" "AtS 2.0 last set RIR M
 - **A swapped exercise**: when the Video or Notes cell holds a short exercise name and no
   remark ("Landmine Press" beside "Incline Bench"), that is what was done. The row is stored
   under it, with `instead of: <programmed name>` in its notes and the cell marked
-  `exercise done instead` in its provenance. `--verbose` lists every swap.
+  `exercise done instead` in its provenance. `--verbose` lists every swap. The name may also
+  lead a remark after a comma ("incline reverse band bow bar, single red band") or be what a
+  test week tested ("bow bench rep test, …"). A split workbook's earlier sheet can carry the
+  programmed name with the swap in its note while the later sheet names the lift directly;
+  the later, direct one is kept.
+- **Every set written out beside a bare result** (`12` with `60x12,50x8,8,8,40x10` in the
+  Video or Notes cell): when the first written set is the result at the row's weight, the
+  written sets are stored instead of the prescription rebuilt around the last set.
 - **Training-max rows** (`… TM`, `single @8`) are skipped, and so is anything in a week with
   no date: after a block ended the sheet carries accessory numbers forward, which is
   planning, not training.
@@ -668,7 +679,7 @@ everything logged before it.
   held 0, down −1, down by 15% or more −2; first times left out). Main lifts (squat, bench,
   deadlift, press, pull-up and row families) count three times an accessory
   (`COMPOUND_WEIGHT`), and a main lift within 3% of its 12-month best estimated 1RM scores at
-  least as up (`NEAR_BEST_PCT`, tagged "Near best") — a heavy bench near its best outweighs a
+  least as up (`NEAR_BEST_PCT`, tagged "Near best", or "Matched best" when it ties that best) — a heavy bench near its best outweighs a
   few reps lost on rear delt flyes at the end. Standouts list main lifts first. Only a 12-month or all-time record
   scores as one; a 6-month best is named but scores as up. The **word** places that score among
   your sessions of the year before (at least 20 of them): top 15% Excellent, next 25% Good,

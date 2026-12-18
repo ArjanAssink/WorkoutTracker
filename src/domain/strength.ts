@@ -39,7 +39,9 @@ const LIFT_RULES: Array<[RegExp, Lift]> = [
   [/straight bar.*squat|^squat$|back squat/i, { slug: "squat", label: "Back squat", family: "squat" }],
   [/close ?grip.*(bow|buffalo)/i, { slug: "close-grip-buffalo-bench", label: "Close-grip buffalo bar bench", family: "bench" }],
   [/close ?grip/i, { slug: "close-grip-bench", label: "Close-grip bench", family: "bench" }],
-  [/bow bar|buffalo/i, { slug: "buffalo-bench", label: "Buffalo bar bench", family: "bench" }],
+  // A band from above takes load off the bottom, and the incline changes the lift: its own line.
+  [/incline.*reverse band.*(bow|buffalo)|reverse band.*incline.*(bow|buffalo)/i, { slug: "incline-reverse-band-buffalo-bench", label: "Incline reverse-band buffalo bench", family: "bench" }],
+  [/bow ?bar|bow bench|buffalo/i, { slug: "buffalo-bench", label: "Buffalo bar bench", family: "bench" }],
   [/\brb\b.*incline/i, { slug: "rb-incline-bench", label: "RB incline bench", family: "bench" }],
   [/incline.*db|db.*incline/i, { slug: "incline-db-press", label: "Incline DB press", family: "bench" }],
   // Dumbbells are not the barbell: a 35 kg dumbbell press on the bench chart would be nonsense.

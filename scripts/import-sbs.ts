@@ -1,11 +1,13 @@
 /**
  * Imports Average to Savage 2.0 / SBS program workbooks.
  *
- *   npm run sbs -- "SBS Hypertrophy Template June 2021.xlsx" [more.xlsx …] [--dry-run] [--verbose]
+ *   npm run sbs -- "SBS Hypertrophy Template June 2021.xlsx" [more.xlsx …] [--dry-run] [--verbose] [--prune]
  *
  * Each file is one block; the program name is the file name. Every logged exercise of every
- * dated session becomes one `set` record (source "sbs-log"), name exactly as written. Re-runs
- * are upserts. Needs WORKOUTS_STORAGE (or AzureWebJobsStorage) unless --dry-run.
+ * dated session becomes one `set` record (source "sbs-log"), name exactly as written. Like the
+ * weekly log's import it compares with the live rows of those programs first and writes only
+ * new and changed rows; `--prune` deletes the stored rows the workbooks no longer produce (a
+ * lift rule or a swap read changed their key). A dry run compares when the storage string is set.
  */
 import { readFileSync } from "node:fs";
 import { basename, extname } from "node:path";
@@ -16,19 +18,21 @@ import { exerciseVariant } from "../src/domain/strength.js";
 import { parseSbsWorkbook } from "../src/ingest/sbsLog.js";
 import { readWorkbook } from "../src/ingest/xlsx.js";
 import { LiftRepository, type SetRecord } from "../src/storage/liftRepository.js";
-import { toSetRecords } from "./import-block-log.js";
+import { compareWithLive, printComparison, toSetRecords } from "./import-block-log.js";
 
 async function main(): Promise<void> {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { "dry-run": { type: "boolean", default: false }, verbose: { type: "boolean", default: false } },
+    options: { "dry-run": { type: "boolean", default: false }, verbose: { type: "boolean", default: false }, prune: { type: "boolean", default: false } },
   });
   if (positionals.length === 0) { console.log("Usage: npm run sbs -- <workbook.xlsx> [more…] [--dry-run] [--verbose]"); process.exit(1); }
 
   const now = new Date().toISOString();
   const records: SetRecord[] = [];
+  const programs = new Set<string>();
   for (const file of positionals) {
     const program = basename(file, extname(file)).trim();
+    programs.add(program);
     const report = parseSbsWorkbook(readWorkbook(readFileSync(file)));
     const dates = [...new Set(report.entries.map((e) => e.date))].sort();
     const sets = report.entries.reduce((n, e) => n + e.sets.length, 0);
@@ -50,11 +54,23 @@ async function main(): Promise<void> {
     records.push(...toSetRecords(report.entries, program, now, "sbs-log", { file }));
   }
 
-  if (values["dry-run"]) { console.log(`\nDry run — ${records.length} rows, nothing written.`); return; }
-  const target = loadTableTarget();
+  let target: ReturnType<typeof loadTableTarget> | undefined;
+  try { target = loadTableTarget(); } catch { target = undefined; }
+  if (!target) {
+    if (values["dry-run"]) { console.log(`\nNo WORKOUTS_STORAGE: not compared with the live table.\nDry run — ${records.length} rows, nothing written.`); return; }
+    loadTableTarget(); // throws the missing-setting error
+    return;
+  }
   const repository = LiftRepository.fromConnectionString(target.storageConnectionString, target.userId);
   await repository.ensureTable();
-  console.log(`\nWritten: ${await repository.upsertMany(records)} rows`);
+  const keyOf = (r: SetRecord) => repository.keys(r).rowKey;
+  const live = (await repository.sets()).filter((r) => r.source === "sbs-log" && r.program !== undefined && programs.has(r.program));
+  const comparison = compareWithLive(records, live, keyOf);
+  printComparison(comparison);
+  if (values["dry-run"]) { console.log("\nDry run — nothing written."); return; }
+  const toWrite = [...comparison.added, ...comparison.changed.map((c) => c.record)];
+  console.log(`\nWritten: ${toWrite.length ? await repository.upsertMany(toWrite) : 0} rows`);
+  if (values.prune && comparison.leftover.length) console.log(`Deleted: ${await repository.deleteSets(comparison.leftover)} leftover rows`);
 }
 
 main().catch((e: unknown) => { console.error(`\nImport failed: ${e instanceof Error ? e.message : String(e)}`); process.exit(1); });

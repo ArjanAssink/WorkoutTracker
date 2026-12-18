@@ -118,15 +118,35 @@ const MAX_REPS = 100;
  * swapped for the programmed one ("Landmine Press" beside "Incline Bench"). A short name with an exercise word in it and none of a remark's words is read as
  * such a swap; anything else is a note.
  */
-const EXERCISE_WORD = /\b(?:press|ohp|raises?|curls?|rows?|fl(?:y|ies|yes)|ext(?:ension|ention)?|pulldowns?|pull-?ups?|chin-?ups?|squats?|deadlifts?|rdls?|lunges?|dips?|shrugs?|prayer|pushdowns?|push-?ups?|hang|calf|thrust|landmine|bench|facepulls?|crunch(?:es)?|plank|good ?mornings?|carry|kickbacks?|swings?)\b/i;
-const REMARK_WORD = /\b(?:ivm|voelde|voelt|felt|skip\w*|gestopt|stopped|last|na|because|due|te|was|maar|nog|weer|focus|met|with|instead|ipv|then|after|more|less|bij|op|door|tijdens|niet|geen|avg|hr|bpm|min|klaar|reps?|sets?|rir|kg|deed|gedaan|done|did|easy|hard|zwaar|licht|beter|better|worse|next|volgende|time|keer|tot|to|and|en|of|the|de|het|een|aan|al|van|om|voor|for|wennen|superset|zuur|fucked|sore|pijn)\b|\d/i;
+const EXERCISE_WORD = /\b(?:press|ohp|raises?|curls?|rows?|fl(?:y|ies|yes)|ext(?:ension|ention)?|pulldowns?|pull-?ups?|chin-?ups?|squats?|deadlifts?|rdls?|lunges?|dips?|shrugs?|prayer|pushdowns?|push-?ups?|hang|calf|thrust|landmine|bench|facepulls?|crunch(?:es)?|plank|good ?mornings?|carry|kickbacks?|swings?|bow ?bar|buffalo)\b/i;
+const REMARK_WORD = /\b(?:ivm|voelde|voelt|felt|skip\w*|gestopt|stopped|last|na|because|due|te|was|maar|nog|weer|focus|met|with|instead|ipv|then|after|more|less|bij|op|door|tijdens|niet|geen|avg|hr|bpm|min|klaar|reps?|sets?|rir|kg|deed|gedaan|done|did|easy|hard|zwaar|licht|beter|better|worse|next|volgende|time|keer|tot|to|and|en|of|the|de|het|een|aan|al|van|om|voor|for|wennen|superset|zuur|fucked|sore|pijn|from|here|hier|vanaf)\b|\d/i;
 export function swappedExercise(cell: string, programmed: string): string | undefined {
-  const t = cell.trim();
+  const whole = cell.trim();
+  // The name may lead a remark after a comma ("incline reverse band bow bar, single red band"),
+  // or be what a test week tested ("bow bench rep test, …").
+  const head = whole.split(",")[0]!.trim().replace(/\s+(?:rep\s+|max\s+)?test$/i, "");
+  return swapName(whole, programmed) ?? (head !== whole ? swapName(head, programmed) : undefined);
+}
+
+function swapName(t: string, programmed: string): string | undefined {
   const words = t.split(/\s+/);
   if (words.length < 2 || words.length > 7 || t.length > 50) return undefined;
   if (!EXERCISE_WORD.test(t) || REMARK_WORD.test(t.replace(/^\d{1,2}\.\s*/, "").replace(/\s\d{1,2}\.\s/g, " "))) return undefined;
   const same = (a: string) => resolveLift(a).slug.replace(/s$/, "");
   return same(t) === same(programmed) ? undefined : t;
+}
+
+/**
+ * The sets a Video or Notes cell writes out in full, when they agree with the bare result
+ * beside it: the first set is that many reps at the row's weight. Anything else is a note.
+ */
+export function writtenSetsFor(cell: string, kg: number | undefined, result: number): LoggedSet[] | undefined {
+  const at = SET_NOTATION.exec(cell)?.[0];
+  if (!at) return undefined;
+  const sets = parseSetTokens(at.trim(), kg).filter((s) => s.reps <= MAX_REPS);
+  const first = sets[0];
+  if (sets.length < 2 || !first || first.reps !== Math.round(result) || (kg !== undefined && first.kg !== kg)) return undefined;
+  return sets;
 }
 
 const SKIP_RESULT = /^(removed|skip|\?+$|-+$|n\/?a$)/i;
@@ -234,6 +254,12 @@ export function parseSbsSheet(rows: Cell[][], sheet: string): SbsReport {
       const perSet = b.perSet !== undefined ? r[b.perSet] ?? null : null;
       const goal = b.goal !== undefined ? r[b.goal] ?? null : null;
       let sets = blockSets(b.layout, fromNote ? typed : result ?? null, kg, perSet, goal);
+      // A bare result with every set written out beside it ("12" and "60x12,50x8,8,8,40x10"):
+      // the written sets are what was done, not the prescription rebuilt around the last set.
+      const writtenCol = num(result) !== undefined
+        ? [b.video, b.notes].find((c) => c !== undefined && writtenSetsFor(text(r[c]), kg, num(result)!) !== undefined)
+        : undefined;
+      if (writtenCol !== undefined) sets = writtenSetsFor(text(r[writtenCol]), kg, num(result)!)!;
       // "3 MYO Reps" as the set goal: `9,3,2` is an activation set and its match sets.
       if (/myo/i.test(text(goal)) && num(result) === undefined) sets = sets.map((s, n) => (n === 0 || s.restPause ? s : { ...s, myo: true }));
       const perSetText = text(perSet);
@@ -259,6 +285,7 @@ export function parseSbsSheet(rows: Cell[][], sheet: string): SbsReport {
         ...(dateCell ? [`${dateCell} date`] : []),
       ];
       if (swapped !== undefined) cells.splice(1, 0, `${cellRef(i, swapCol!)} exercise done instead`);
+      if (writtenCol !== undefined) cells.push(`${cellRef(i, writtenCol)} sets written out`);
       report.entries.push({
         date, session, exercise: swapped ?? name, lift: resolveLift(swapped ?? name),
         rowKg: kg, target: perSetText, rir, sets, notes: swapped !== undefined ? [`instead of: ${name}`, notes].filter(Boolean).join(" | ") : notes,
@@ -286,9 +313,12 @@ export function parseSbsWorkbook(sheets: Map<string, Cell[][]>): SbsReport {
     all.unread.push(...r.unread);
     all.undatedSessions.push(...r.undatedSessions);
     for (const e of r.entries) {
-      const key = `${e.date}|${e.session}|${e.exercise}`;
+      // Case aside: one sheet names "BB Wrist Curls", the other the programmed lift with
+      // "BB wrist curls" in its note. On equal sets across sheets the one naming it directly wins.
+      const key = `${e.date}|${e.session}|${e.exercise.toLowerCase()}`;
       const prev = best.get(key);
-      if (!prev || e.sets.length > prev.sets.length) best.set(key, e);
+      const swap = (x: SbsEntry) => x.notes.startsWith("instead of:");
+      if (!prev || e.sets.length > prev.sets.length || (e.sets.length === prev.sets.length && e.sheet !== prev.sheet && swap(prev) && !swap(e))) best.set(key, e);
     }
   }
   all.entries = [...best.values()].sort((a, b) => a.date.localeCompare(b.date) || a.session.localeCompare(b.session));

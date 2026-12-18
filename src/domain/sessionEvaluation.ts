@@ -102,6 +102,8 @@ export interface ExerciseEvaluation {
   weight: number;
   /** A main lift within {@link NEAR_BEST_PCT}% of its 12-month best estimated 1RM, short of beating it. */
   nearBest?: boolean;
+  /** Near best, and level with it: the 12-month best estimated 1RM tied, not beaten. */
+  matchedBest?: boolean;
   /** Change against the reference, relative, for ranking standouts. */
   change: number;
   /** One line, for a list. */
@@ -468,9 +470,14 @@ function evaluateExercise(
   const compound = e.lift.family !== "other";
   const twelve = windows[2]!;
   const nearBest = compound && outcome !== "record" && outcome !== "first" && twelve.e1rmPct !== undefined && twelve.e1rmPct >= NEAR_BEST_PCT;
+  // Level with the best (the same set again) is a tie, not "within 0%".
+  const matchedBest = nearBest && twelve.e1rmPct! >= 100;
   if (nearBest) {
     score = Math.max(score, 1);
-    notes.unshift(`Within ${Math.round((100 - twelve.e1rmPct!) * 10) / 10}% of your 12-month best estimated 1RM (${setText(twelve.bestE1rm!)}, ${monthYear(twelve.bestE1rm!.date)}).`);
+    const best = `${setText(twelve.bestE1rm!)}, ${monthYear(twelve.bestE1rm!.date)}`;
+    notes.unshift(matchedBest
+      ? `Matches your 12-month best estimated 1RM (${best}).`
+      : `Within ${Math.round((100 - twelve.e1rmPct!) * 10) / 10}% of your 12-month best estimated 1RM (${best}).`);
   }
   return {
     index, exercise: e.exercise, key: liftKey(e), label: e.lift.label, ...(e.variant ? { variant: e.variant } : {}),
@@ -478,7 +485,7 @@ function evaluateExercise(
     ...(e1 ? { e1rm: e1.e1rm, estimator: e1.estimator } : {}),
     ...(e.rir !== undefined ? { rir: e.rir } : {}),
     windows, outcome, ...(record ? { record } : {}), ...(heavierThanUsual ? { heavierThanUsual } : {}),
-    score, weight: compound ? COMPOUND_WEIGHT : 1, ...(nearBest ? { nearBest } : {}), change: Math.round(change * 1000) / 1000, headline, notes,
+    score, weight: compound ? COMPOUND_WEIGHT : 1, ...(nearBest ? { nearBest } : {}), ...(matchedBest ? { matchedBest } : {}), change: Math.round(change * 1000) / 1000, headline, notes,
     ...(blockSeconds !== undefined ? { blockSeconds } : {}),
   };
 }
@@ -630,7 +637,7 @@ export function evaluateSession(input: EvaluationInput): SessionEvaluation {
     (e) => main(e) + (e.record ? recordRank[e.record] : e.nearBest ? 3 : 4) * 10 - e.change).slice(0, 3);
   const bad = ranked((e) => e.outcome === "down" && (e.score <= -2 || (e.weight > 1 && !e.nearBest)), (e) => main(e) + e.change).slice(0, 2);
   const standouts = [
-    ...good.map((e) => ({ index: e.index, exercise: e.exercise, tone: "good" as const, headline: `${e.record ? (e.record === "all" ? "All-time record" : `Best in ${WINDOW_WORDS[e.record]}`) : e.nearBest ? "Near your best" : "Big step up"}: ${e.headline}` })),
+    ...good.map((e) => ({ index: e.index, exercise: e.exercise, tone: "good" as const, headline: `${e.record ? (e.record === "all" ? "All-time record" : `Best in ${WINDOW_WORDS[e.record]}`) : e.matchedBest ? "Matched your best" : e.nearBest ? "Near your best" : "Big step up"}: ${e.headline}` })),
     ...bad.map((e) => ({ index: e.index, exercise: e.exercise, tone: "caution" as const, headline: `Dropped: ${e.headline}` })),
   ];
   return {

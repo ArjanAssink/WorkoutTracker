@@ -142,7 +142,10 @@ against every other, and relabelling a slug changes identity.
    Strength page after an import, not only at the row counts. 77 older `set` rows stored under
    lift slugs that no longer resolve (duplicates of current rows) were deleted the same day;
    a copy is beside the snapshot. After changing `LIFT_RULES`, re-run the imports and delete
-   the rows whose keys the parse no longer produces — the old slug's rows stay otherwise. Set rows now carry
+   the rows whose keys the parse no longer produces — the old slug's rows stay otherwise
+   (`npm run sbs -- … --prune` does it for the program workbooks since 2026-12-18; the AtS 2020
+   OHP slot that was an incline reverse-band bow-bar bench was corrected that way, snapshot
+   beside the others). Set rows now carry
    `variant` (the `N.` bench notch, `exerciseVariant`); the Strength page's lift picker splits
    a lift by it (README "Exercise names and variants").
    **2013–2015** (2026-12-15): `npm run archive -- *.xlsx` (`src/ingest/archiveLog.ts`, source

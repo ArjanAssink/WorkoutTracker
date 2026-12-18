@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { exerciseVariant, resolveLift } from "../src/domain/strength.js";
-import { blockSets, cellDate, parseSbsSheet, parseSbsWorkbook, swappedExercise } from "../src/ingest/sbsLog.js";
+import { blockSets, cellDate, parseSbsSheet, parseSbsWorkbook, swappedExercise, writtenSetsFor } from "../src/ingest/sbsLog.js";
 import { cellRef, sheetRef, type Cell } from "../src/ingest/xlsx.js";
 import { provenance } from "../scripts/import-block-log.js";
 
@@ -109,6 +109,15 @@ describe("parseSbsWorkbook", () => {
     const r = parseSbsWorkbook(sheets);
     expect(r.entries).toHaveLength(3);
   });
+  it("keeps the sheet that names a lift directly over one that has it as a swap in the note", () => {
+    // The earlier sheet still has the programmed lift, with what was done in week 1's Notes.
+    const programmed = sheet.map((row) => (row[0] === "Pushups" ? ["Dips", ...row.slice(1, 7), "pushups"] : [...row]));
+    const r = parseSbsWorkbook(new Map<string, Cell[][]>([["4x wk1-5", programmed], ["4x wk6-20", sheet]]));
+    const pushups = r.entries.filter((e) => /pushups/i.test(e.exercise));
+    expect(pushups).toHaveLength(1);
+    expect(pushups[0]!.exercise).toBe("Pushups");
+    expect(pushups[0]!.sheet).toBe("4x wk6-20");
+  });
 });
 
 describe("sessions written by hand below the grid", () => {
@@ -211,5 +220,25 @@ describe("swappedExercise — the exercise written in the notes instead of the p
     expect(swappedExercise("avg hr 130bpm (90-160)", "Calf Raise")).toBeUndefined();
     expect(swappedExercise("butterfly raises", "Butterfly raise")).toBeUndefined();
     expect(swappedExercise("deep", "Squat")).toBeUndefined();
+    expect(swappedExercise("bow bar from here", "Close Grip Bow Bench")).toBeUndefined();
+  });
+  it("reads a name that leads a remark after a comma, and what a test week tested", () => {
+    expect(swappedExercise("incline reverse band bow bar, single red band", "OHP")).toBe("incline reverse band bow bar");
+    expect(swappedExercise("bicep curls, elbow cranky, stopped after 2 sets", "Chinups")).toBe("bicep curls");
+    expect(swappedExercise("bow bench rep test, arms limiting at the end", "OHP")).toBe("bow bench");
+    expect(swappedExercise("felt heavy, bench next time", "OHP")).toBeUndefined();
+  });
+});
+
+describe("writtenSetsFor — every set written out beside a bare result", () => {
+  it("takes the written sets when the first one is the result at the row's weight", () => {
+    expect(writtenSetsFor("60x12,50x8,8,8,40x10", 60, 12)).toEqual([
+      { kg: 60, reps: 12 }, { kg: 50, reps: 8 }, { kg: 50, reps: 8 }, { kg: 50, reps: 8 }, { kg: 40, reps: 10 },
+    ]);
+  });
+  it("leaves a note that disagrees with the result, or is not sets, alone", () => {
+    expect(writtenSetsFor("60x11,50x8", 60, 12)).toBeUndefined();
+    expect(writtenSetsFor("55x12,50x8", 60, 12)).toBeUndefined();
+    expect(writtenSetsFor("1 loop minder strak dan vorige week", 65, 13)).toBeUndefined();
   });
 });

@@ -228,6 +228,18 @@ describe("weighting", () => {
     expect(f!.score).toBe(-2);
     expect(ev.rating!.score).toBe(0.25); // (3·1 − 2) / 4
     expect(ev.standouts[0]).toMatchObject({ exercise: "Bench", tone: "good" });
+    expect(b!.matchedBest).toBeUndefined();
+  });
+
+  it("calls a main lift that ties its 12-month best a match, not near it", () => {
+    const bench = (kg: number, reps: number) => ({ ...ex("Bench", "bench", [{ kg, reps }]), lift: { slug: "bench", family: "bench" as const, label: "Bench" } });
+    const history = [session("2026-11-24", "A", [bench(100, 5)]), session("2026-09-01", "A", [bench(100, 6)])];
+    const today = session("2026-12-01", "A", [bench(100, 6)]);
+    const [b] = evaluateSession({ session: today, sessions: [today, ...history] }).exercises;
+    expect(b!.record).toBeUndefined();
+    expect(b!.nearBest).toBe(true);
+    expect(b!.matchedBest).toBe(true);
+    expect(b!.notes[0]).toMatch(/^Matches your 12-month best/);
   });
 });
 

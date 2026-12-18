@@ -269,7 +269,7 @@
   const OUTCOME = { record: "Record", up: "Up", held: "Held", down: "Down", first: "First time" };
   const WINDOW = { "6m": "6 months", "12m": "12 months", all: "all time" };
   function outcomeTag(e) {
-    const text = e.record ? (e.record === "all" ? "All-time record" : `Best in ${WINDOW[e.record]}`) : e.nearBest ? "Near best" : OUTCOME[e.outcome];
+    const text = e.record ? (e.record === "all" ? "All-time record" : `Best in ${WINDOW[e.record]}`) : e.matchedBest ? "Matched best" : e.nearBest ? "Near best" : OUTCOME[e.outcome];
     return el("span", { class: "tag", "data-o": e.outcome, text });
   }
   function rating(ev) {
