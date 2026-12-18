@@ -174,14 +174,12 @@ const WEIGHTS = (() => {
   return out;
 })();
 
-/** What the notifications table would hold: the real composers over the synthetic weeks, plus a failure. */
+/** What the notifications table would hold: the real composers over the synthetic weeks. In-app only, so no deliveries. */
 const NOTIFICATIONS = (() => {
   const out: AppNotification[] = [];
-  const add = (kind: NotificationKind, html: string, at: Date, failed = false) => out.push({
+  const add = (kind: NotificationKind, html: string, at: Date) => out.push({
     id: notificationId(at, Math.floor(at.getTime() / 1000 % 1e8).toString(16)), kind, title: titleOf(html), html, createdAt: at.toISOString(), link: NOTIFICATION_LINKS[kind],
-    deliveries: [failed
-      ? { channel: "telegram", status: "failed", at: at.toISOString(), error: "Telegram responded 400: Bad Request: can't parse entities" }
-      : { channel: "telegram", status: "sent", at: at.toISOString() }],
+    deliveries: [],
   });
   for (let back = 6; back >= 0; back--) {
     const monday = resolveWindow(null, 1, new Date(Date.now() - back * 7 * 86_400_000)).to!;
@@ -189,7 +187,7 @@ const NOTIFICATIONS = (() => {
     const leadIn = new Date(from!.getTime() - TYPICAL_WINDOW_WEEKS * 7 * 86_400_000);
     const inWindow = ALL.filter((w) => { const t = new Date(w.startedAt); return t >= leadIn && t < to; });
     const report = reviewWeeks(inWindow, DEFAULT_GOALS, from!, to, { leadInWeeks: TYPICAL_WINDOW_WEEKS });
-    add("weekly", composeWeeklySummary(report), new Date(monday.getTime() + 9 * 3600_000), back === 4);
+    add("weekly", composeWeeklySummary(report), new Date(monday.getTime() + 9 * 3600_000));
     const thursday = new Date(monday.getTime() + (3 * 24 + 17) * 3600_000);
     if (thursday.getTime() < Date.now()) {
       const weekReport = reviewWeeks(ALL.filter((w) => w.startedAt < thursday.toISOString()), DEFAULT_GOALS, monday, new Date(monday.getTime() + 7 * 86_400_000));

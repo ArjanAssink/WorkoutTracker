@@ -11,7 +11,7 @@ import { getRepository, getSettingsRepository } from "./shared.js";
 import { readComparisonFrom } from "./weeklyComparison.js";
 
 /**
- * The Monday-morning summary, delivered to Telegram and kept as a notification.
+ * The Monday-morning summary, kept as a notification (the bell on every page).
  *
  * Two entry points share one implementation: a timer for the real schedule, and an
  * authenticated HTTP endpoint so the message can be previewed or sent on demand without
@@ -61,10 +61,6 @@ export async function weeklyTimer(timer: Timer, context: InvocationContext): Pro
     context.log(`Skipping: ${localHour}:00 in ${TIMEZONE}, waiting for ${SEND_HOUR_LOCAL}:00`);
     return;
   }
-  if (!config().telegram) {
-    context.warn("Weekly summary not sent: Telegram is not configured");
-    return;
-  }
   const { text, weekStart } = await buildSummary(now);
   await notify({ kind: "weekly", html: text, ...(weekStart ? { meta: { weekStart } } : {}) }, context, "Weekly summary", now);
 }
@@ -88,9 +84,6 @@ export async function weeklyHttp(request: HttpRequest, context: InvocationContex
     return { status: 200, body: text, headers: { "content-type": "text/plain; charset=utf-8" } };
   }
 
-  if (!settings.telegram) {
-    return json(503, { error: "Telegram is not configured — set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID" });
-  }
   try {
     const sent = await notify({ kind: "weekly", html: text, ...(weekStart ? { meta: { weekStart } } : {}) }, context, "Weekly summary");
     return ok({ sent: true, weekStart, notificationId: sent.id });

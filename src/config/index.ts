@@ -26,8 +26,6 @@ export interface AppConfig extends TableTarget {
   goals: GoalSpec;
   /** Every period, oldest first, ending with the current goals; weeks are judged by the one in force. */
   goalSchedule: GoalSchedule;
-  /** Telegram delivery for the weekly summary. Both unset disables it. */
-  telegram: { botToken: string; chatId: string } | undefined;
   /** Strava API application; tokens themselves live in the settings table once connected. */
   strava: { clientId: string; clientSecret: string } | undefined;
   /** Where this app is reachable, for OAuth callbacks. */
@@ -145,10 +143,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     profile: loadAthleteProfile(env),
     goals: loadGoals(env),
     goalSchedule: loadGoalSchedule(env),
-    telegram:
-      env["TELEGRAM_BOT_TOKEN"] && env["TELEGRAM_CHAT_ID"]
-        ? { botToken: env["TELEGRAM_BOT_TOKEN"], chatId: env["TELEGRAM_CHAT_ID"] }
-        : undefined,
     routePrivacy: parsePrivacyZone(env["ROUTE_PRIVACY_ZONE"]),
     strava:
       env["STRAVA_CLIENT_ID"] && env["STRAVA_CLIENT_SECRET"]

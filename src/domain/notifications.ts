@@ -1,9 +1,9 @@
 /**
  * Every message the app sends, kept as a record that does not depend on where it went.
  *
- * Telegram is one channel; a push to a native app would be another. Each send produces one
- * {@link AppNotification}: the text as composed (Telegram's HTML subset, which is what every
- * composer writes), the same text as portable {@link Span}s that a web page or an iOS
+ * There is no outbound channel now (Telegram was removed 2026-12-18); a push to a native app
+ * would be one. Each message produces one {@link AppNotification}: the text as composed (a
+ * small HTML subset, <b> <i> <code> <a>, which is what every composer writes), the same text as portable {@link Span}s that a web page or an iOS
  * `AttributedString` can render without parsing HTML, and one {@link Delivery} per channel.
  */
 
@@ -22,6 +22,7 @@ export interface Span {
   href?: string;
 }
 
+/** Only rows stored before 2026-12-18 carry one: Telegram, since removed. */
 export type DeliveryChannel = "telegram";
 
 export interface Delivery {

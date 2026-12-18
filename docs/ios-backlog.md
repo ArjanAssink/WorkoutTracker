@@ -111,7 +111,7 @@ and in the app's Keychain.
 
 ### 8. Living with the 7-day expiry
 - After the build expires the app doesn't launch, and background sync stops silently. The existing
-  **silence alert** (`ingestWatch.ts`, Telegram after 3 quiet days) already covers this, because
+  **silence alert** (`ingestWatch.ts`, a notification after 3 quiet days) already covers this, because
   the endpoint stamps `ingest.lastPush.workouts`.
 - Write the reinstall routine in `ios/README.md` (plug in, Run, done).
 - *Done when:* the routine is written down and has been done once.

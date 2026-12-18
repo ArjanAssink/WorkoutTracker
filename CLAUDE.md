@@ -2,7 +2,7 @@
 
 Azure Functions (Node 24, TypeScript, ESM) + Table Storage. Ingests Apple workouts, body
 weight and lifting logs; serves a dashboard, a Strength page, an iCal feed and a Monday
-Telegram summary. One user. Written so a fresh session can continue without the previous
+summary under the notification bell. One user. Written so a fresh session can continue without the previous
 conversation: **everything below was true on 2026-10-11** — verify before relying on it.
 
 ## State of the project
@@ -20,16 +20,19 @@ conversation: **everything below was true on 2026-10-11** — verify before rely
   weekly block log (`Cable Rack Summer 2025`, Aug 2025 → Oct 2026). Effort was last rescored under the
   current model on 2026-10-11.
 - **Deployment policy:** every deployment must use `.github/workflows/deploy.yml` through GitHub Actions. It uses OIDC and is gated by `DEPLOY_ENABLED=true`. Verify the current repository configuration and workflow result; if prerequisites are missing, complete setup or report the blocker. Never fall back to direct Azure deployment. See `AGENTS.md` for the required source-control and deployment rules.
-- **Telegram** is configured (bot token + chat id in app settings). Three senders: the
-  Monday 10:00 summary, the Thursday 18:00 check-in, and milestones fired from the ingest
-  paths (`notifyMilestones.ts`, state in the `milestones` table, one announcement per key
-  per ISO week). Preview any of them over HTTP before trusting a timer.
+- **Notifications are in-app only** (Telegram removed 2026-12-18 at the user's request; the
+  bell on every page and the phone app read the `notifications` table). Four senders: the
+  Monday 10:00 summary, the Thursday 18:00 check-in, the silence alert, and milestones fired
+  from the ingest paths (`notifyMilestones.ts`, state in the `milestones` table, one
+  announcement per key per ISO week). Preview any of them over HTTP before trusting a timer.
+  Do not bring Telegram back unasked. `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` may still sit
+  in the app settings; nothing reads them.
 
 ## Secrets and where they live
 
 Nothing secret is in the repo, ever. All of it is in the Function App's settings:
 `INGEST_API_KEY` (every data endpoint, header `x-api-key`), `CALENDAR_TOKEN` (iCal, query
-string, read-only), `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID`, `WEEKLY_GOALS`,
+string, read-only), `WEEKLY_GOALS`,
 `GOOD_WEEK_SESSIONS`, `ATHLETE_RESTING_HR`, `ATHLETE_MAX_HR` (fallback only),
 `MCP_TOKEN` (optional; derived from the key when unset), `STRAVA_CLIENT_ID` / `STRAVA_CLIENT_SECRET` / `PUBLIC_URL` (OAuth tokens themselves are
 in the `settings` table, key `strava.tokens`, because Strava rotates them). Read
@@ -86,7 +89,7 @@ old code. Verify by polling until five consecutive responses agree, never with o
 src/domain/     pure: activityType (slugs, MET, PERSONAL_OVERRIDES, relabels), workout,
                 effort (TRIMP / MET, trailing-year observed max), scoring, summary (dense
                 buckets, per-activity split, peak HR), goals (weekly verdicts, typical
-                effort, lead-in), weeklySummary (Telegram text), calendar (ICS),
+                effort, lead-in), weeklySummary (Monday text), calendar (ICS),
                 bodyWeight, strength (lifts, 1RM estimators, DOTS, block analysis),
                 milestones (instant announcements + the Thursday check-in text),
                 recovery (nights from sleep segments, daily signals, baselines, weekly join),
@@ -354,7 +357,7 @@ malformed envelope still returns 400. Keep that asymmetry.
   The observed max must be within 25 bpm of the fallback to be trusted — a sparse early year
   of easy sessions "observed" a max far below the real one and would have made every moderate workout maximal.
 - **`typicalEffort` is per week, against the twelve before it**, not the request window;
-  absent under four prior weeks. The dashboard and the Telegram line both read it. So is
+  absent under four prior weeks. The dashboard and the Monday summary both read it. So is
   `report.baseline` (headline typical sessions/duration). `weekly.comparisonFrom` in
   `settings` (`/api/weekly/comparison`) cuts the window at a recording break (an activity
   unlogged for months); every `reviewWeeks`/`weekPace` caller must pass it.
@@ -470,15 +473,15 @@ malformed envelope still returns 400. Keep that asymmetry.
   (`16,17 UTC → 18:00 local`) works the same way; `GET /api/notify/checkin?for=` previews it.
 - **The phone's silence is alerted, not assumed quiet** (`ingestWatch.ts`): the two
   automations (workouts; health metrics) stamp `ingest.lastPush.workouts` /
-  `ingest.lastPush.metrics` in `settings`; a 07:30 UTC timer alerts on Telegram when either
+  `ingest.lastPush.metrics` in `settings`; a 07:30 UTC timer posts a notification when either
   has been silent three days, re-alerting every three days. New write paths must call
   `recordPush(kind, source)`.
-- **Every outbound message goes through `notify()`** (`functions/notifications.ts`), never
-  straight to Telegram. It delivers to each configured channel, then stores one row in
+- **Every message goes through `notify()`** (`functions/notifications.ts`). It stores one row in
   `notifications` (single partition, RowKey counts down in time so a scan is newest-first)
-  with a `Delivery` per channel — failures included, then rethrown so callers behave as
-  before. The API serves each as `spans` (`domain/notifications.ts`, Telegram's HTML subset
-  → styled runs) so a page or a native app renders it without parsing HTML. A push channel
+  with a `Delivery` per outbound channel — there are none now; rows from before 2026-12-18
+  carry `telegram` deliveries, which is why that channel name stays in the type. A failed
+  store throws (the HTTP endpoints answer 502). The API serves each as `spans`
+  (`domain/notifications.ts`, a small HTML subset → styled runs) so a page or a native app renders it without parsing HTML. A push channel
   for the app is another `Delivery`, not another code path. Previews (GET) never store.
   There is no notifications page: `public/app-assets/notifications.js` puts a bell with the
   unread badge in every page's `header` and lists them in a panel. Read state is one marker

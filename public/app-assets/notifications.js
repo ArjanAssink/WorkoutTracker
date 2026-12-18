@@ -118,21 +118,20 @@ html.wn-lock, html.wn-lock body { overflow: hidden; }
 
   const when = (iso) => new Date(iso).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
   const dayOf = (iso) => new Date(iso).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+  // Only rows from before 2026-12-18 carry a delivery (Telegram, since removed); newer ones live here only.
   const channel = (c) => (c === "telegram" ? "Telegram" : c);
 
   function card(n) {
     const isNew = state.seenBefore === undefined || n.id < state.seenBefore;
-    const deliveries = n.deliveries.length
-      ? n.deliveries.map((d) => el("span", { class: "wn-delivery", "data-status": d.status, title: d.error ?? "",
-          text: d.status === "sent" ? `Sent to ${channel(d.channel)}` : `${channel(d.channel)} failed${d.error ? `: ${d.error}` : ""}` }))
-      : [el("span", { class: "wn-delivery", text: "Not delivered" })];
+    const deliveries = n.deliveries.map((d) => el("span", { class: "wn-delivery", "data-status": d.status, title: d.error ?? "",
+      text: d.status === "sent" ? `Sent to ${channel(d.channel)}` : `${channel(d.channel)} failed${d.error ? `: ${d.error}` : ""}` }));
     const here = n.link === location.pathname;
     const link = el("a", { href: n.link, text: `${LINK[n.link] ?? "Open"} →` });
     if (here) link.addEventListener("click", (e) => { e.preventDefault(); hide(); });
     return el("article", { class: n.id === state.target ? "wn-card wn-target" : "wn-card", id: `wn-${n.id}`, "aria-label": `${isNew ? "New. " : ""}${KIND[n.kind] ?? n.kind}: ${n.title}` },
       el("div", { class: "wn-meta" }, isNew ? el("span", { class: "wn-new", title: "New" }) : null, el("span", { class: "wn-kind", text: KIND[n.kind] ?? n.kind }), el("time", { datetime: n.createdAt, text: when(n.createdAt) })),
       el("div", { class: "wn-body" }, renderSpans(n.spans)),
-      el("div", { class: "wn-foot" }, ...deliveries, here ? null : link));
+      deliveries.length || !here ? el("div", { class: "wn-foot" }, ...deliveries, here ? null : link) : null);
   }
 
   function render() {

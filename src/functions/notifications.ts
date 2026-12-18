@@ -11,14 +11,12 @@ import { badRequest, ok, serverError, unauthorised } from "../http/responses.js"
 import { getNotificationRepository, getSettingsRepository } from "./shared.js";
 
 /**
- * The one way a message leaves the app. It is delivered to every configured channel
- * (Telegram today; a native app's push would be another `Delivery`), then stored with the
- * outcome, so the Notifications page — and later the app — shows exactly what was sent and
- * whether it arrived.
+ * The one way a message leaves the app: stored in `notifications`, where every page's bell
+ * (and the native app) reads it. There is no outbound channel since Telegram was removed
+ * (2026-12-18); a push to the native app would be one, recorded as a `Delivery` here, with a
+ * failed send stored and then rethrown so callers can answer 502.
  *
- * Storing never blocks sending, and a failed store never fails the caller: the message has
- * gone out either way. A failed *send* is stored too, then rethrown, so callers keep their
- * existing behaviour (the HTTP endpoints answer 502; milestones are not marked as sent).
+ * A failed store is thrown: with no other channel, a message that is not stored was not sent.
  */
 export async function notify(
   message: { kind: NotificationKind; html: string; meta?: Record<string, string | string[]> },
@@ -27,17 +25,6 @@ export async function notify(
   now = new Date(),
 ): Promise<AppNotification> {
   const deliveries: Delivery[] = [];
-  let failure: unknown;
-  if (config().telegram) {
-    try {
-      await sendTelegram(message.html);
-      deliveries.push({ channel: "telegram", status: "sent", at: new Date().toISOString() });
-      context.log(`${what} sent to Telegram`);
-    } catch (error) {
-      failure = error;
-      deliveries.push({ channel: "telegram", status: "failed", at: new Date().toISOString(), error: String(error instanceof Error ? error.message : error).slice(0, 300) });
-    }
-  }
 
   const notification: AppNotification = {
     id: notificationId(now, randomUUID().slice(0, 8)),
@@ -53,25 +40,10 @@ export async function notify(
     await (await getNotificationRepository()).save(notification);
   } catch (error) {
     context.error(`${what}: could not store the notification`, error);
+    throw error;
   }
-  if (failure) throw failure;
+  context.log(`${what} stored as notification ${notification.id}`);
   return notification;
-}
-
-async function sendTelegram(text: string): Promise<void> {
-  const { telegram } = config();
-  if (!telegram) throw new Error("Telegram is not configured — set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID");
-  const response = await fetch(`https://api.telegram.org/bot${telegram.botToken}/sendMessage`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ chat_id: telegram.chatId, text, parse_mode: "HTML", disable_web_page_preview: true }),
-  });
-  if (!response.ok) {
-    // Telegram's error body says what is wrong (bad chat id, HTML parse error…); the
-    // token is in the URL, never in the message, so this is safe to log and store.
-    const body = await response.text().catch(() => "");
-    throw new Error(`Telegram responded ${response.status}: ${body.slice(0, 300)}`);
-  }
 }
 
 const MAX_LIMIT = 100;

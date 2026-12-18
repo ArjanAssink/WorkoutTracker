@@ -8,7 +8,7 @@ import type { WeekAnnotation } from "./weekAnnotation.js";
  * where it landed against the goals. Pure text assembly, so it can be tested and so the
  * same words go to every channel.
  *
- * Output is Telegram HTML (a small tag subset: <b>, <i>, <code>). Anything from the data
+ * Output is the notification HTML subset (<b>, <i>, <code>). Anything from the data
  * — activity names — is escaped before it goes in.
  */
 
@@ -191,7 +191,7 @@ function duration(seconds: number): string {
   return m === 0 ? `${h}h` : `${h}h ${m}m`;
 }
 
-/** Telegram HTML needs only these three escaped. */
+/** That HTML subset needs only these three escaped. */
 export function escape(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }

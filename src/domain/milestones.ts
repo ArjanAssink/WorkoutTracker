@@ -18,7 +18,7 @@ import type { Workout } from "./workout.js";
 export interface Milestone {
   /** Stable within a week: `good`, `perfect`, `streak:4`, `max-hr:197`, `longest:martialarts`. */
   key: string;
-  /** Telegram HTML. */
+  /** The notification HTML subset (<b> <i> <code> <a>). */
   text: string;
   /** Keys this one supersedes — a perfect week is also a good one, and says so itself. */
   implies?: string[];

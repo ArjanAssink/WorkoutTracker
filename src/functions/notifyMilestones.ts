@@ -73,7 +73,6 @@ export async function announceMilestones(arrived: Workout[], context: Invocation
   try {
     const result = await evaluateMilestones(arrived, now);
     if (result.due.length === 0) return;
-    if (!config().telegram) { context.log(`Milestones earned but Telegram is not configured: ${result.due.map((m) => m.key).join(", ")}`); return; }
     const keys = result.due.map((m) => m.key);
     await notify({ kind: "milestones", html: result.due.map((m) => m.text).join("\n\n"), meta: { weekStart: result.weekStart, keys } }, context, `Milestones (${keys.join(", ")})`, now);
     await (await getMilestoneRepository()).markSent(result.weekStart, result.toMark, now.toISOString());
@@ -100,7 +99,6 @@ export async function milestonesHttp(request: HttpRequest, context: InvocationCo
     const result = await evaluateMilestones(arrived, now);
     return ok({ weekStart: result.weekStart, due: result.due.map(({ key, text }) => ({ key, text })), alreadySent: result.alreadySent });
   }
-  if (!settings.telegram) return json(503, { error: "Telegram is not configured — set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID" });
   const before = await evaluateMilestones(arrived, now);
   await announceMilestones(arrived, context, now);
   return ok({ weekStart: before.weekStart, sent: before.due.map((m) => m.key) });
@@ -126,7 +124,6 @@ export async function checkInTimer(timer: Timer, context: InvocationContext): Pr
   const now = new Date();
   const localHour = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hour12: false, timeZone: TIMEZONE }).format(now));
   if (localHour !== CHECKIN_HOUR_LOCAL && !timer.isPastDue) { context.log(`Skipping check-in: ${localHour}:00 in ${TIMEZONE}`); return; }
-  if (!config().telegram) { context.warn("Check-in not sent: Telegram is not configured"); return; }
   const { text, weekStart } = await buildCheckIn(now);
   if (!text) { context.log("Check-in skipped: the week is already perfect"); return; }
   await notify({ kind: "checkin", html: text, meta: { weekStart } }, context, "Check-in", now);
@@ -146,7 +143,6 @@ export async function checkInHttp(request: HttpRequest, context: InvocationConte
   if (request.method === "GET") {
     return { status: 200, body: text ?? "(nothing to say: the week is already perfect)", headers: { "content-type": "text/plain; charset=utf-8" } };
   }
-  if (!settings.telegram) return json(503, { error: "Telegram is not configured — set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID" });
   if (!text) return ok({ sent: false, weekStart, reason: "week already perfect" });
   try {
     const sent = await notify({ kind: "checkin", html: text, meta: { weekStart } }, context, "Check-in");

@@ -38,7 +38,7 @@ megabytes of JSON; compressed they are a tenth of that.
 | `GET`  | `/api/dashboard` | The web dashboard. Unauthenticated shell; it asks for the key in the browser. |
 | `GET`  | `/api/weekly`   | Each ISO week reviewed against your goals, plus the typical week and streak. |
 | `GET`/`POST` | `/api/bodyweight` | One body-weight reading per day; `POST` a manual one. |
-| `GET`/`POST` | `/api/notify/weekly` | Preview the Monday summary as text, or send it to Telegram now. |
+| `GET`/`POST` | `/api/notify/weekly` | Preview the Monday summary as text, or post it to the notifications now. |
 | `GET`/`POST` | `/api/notify/milestones` | What the week in progress has earned and what was already announced; `POST` sends what is due. |
 | `GET`/`POST` | `/api/notify/checkin` | Preview the Thursday check-in, or send it now. |
 | `GET`  | `/api/notify/stale` | When the phone last pushed data, and whether the three-day silence alert would fire. |
@@ -199,7 +199,7 @@ that ships; only the rows are invented. No Azure account and no Functions host n
 
 ## Weekly goals and the Monday summary
 
-In the dashboard’s weekly listing, select **+ Label week** to add context such as **Rest week**, **Vacation**, **Illness**, **Travel**, or your own label, with an optional note. Labels are saved across devices and can be edited or removed. The Monday Telegram summary reports how many weeks ago the last tagged rest week and last lower-effort week occurred, looking back up to 52 completed weeks. Rest labels are Rest/Rest week, Deload/Deload week, or Recovery week; other labels stay informational. A lower-effort week is at least 40% below the preceding 12-week median of recorded effort (at least four prior weeks required). The weekly overview includes a recovery chart: blue bars show completed weeks at or below 60% of their prior typical effort, and circled R markers show manually tagged rest/recovery weeks. Every desktop row and mobile card has an emoji effort badge: 😴 recovery-level (≤60% of typical), 🌿 lighter (>60% and <90%), ⚖️ usual (90–110%), or 🔥 above usual (>110%). Bands use recorded effort only, independent of goals and manual rest tags. In-progress and missing-baseline weeks have separate labels. The current week also shows usual effort by the same Amsterdam weekday/time and an estimated finish: recorded effort plus the median effort remaining at that point in up to 12 prior completed weeks (at least four required). Historical sessions count toward the same-time comparison only once finished. Tagged rest weeks pause projections, and comparisons are context rather than targets. In-progress weeks show their accumulated load as an outlined bar, with percentages marked “so far”; they are not automatically classified until the week ends. The dashboard and push summary also show a general planning guide: consider a lighter/recovery week every 4–8 weeks of sustained hard training, adjusted to fatigue and recovery rather than treated as a fixed requirement. Rest/deload/recovery tags also make check-ins recovery-focused, pause training milestone pushes, and add context to Monday summaries. They do not change the stored goals, verdicts, totals, or streaks.
+In the dashboard’s weekly listing, select **+ Label week** to add context such as **Rest week**, **Vacation**, **Illness**, **Travel**, or your own label, with an optional note. Labels are saved across devices and can be edited or removed. The Monday summary reports how many weeks ago the last tagged rest week and last lower-effort week occurred, looking back up to 52 completed weeks. Rest labels are Rest/Rest week, Deload/Deload week, or Recovery week; other labels stay informational. A lower-effort week is at least 40% below the preceding 12-week median of recorded effort (at least four prior weeks required). The weekly overview includes a recovery chart: blue bars show completed weeks at or below 60% of their prior typical effort, and circled R markers show manually tagged rest/recovery weeks. Every desktop row and mobile card has an emoji effort badge: 😴 recovery-level (≤60% of typical), 🌿 lighter (>60% and <90%), ⚖️ usual (90–110%), or 🔥 above usual (>110%). Bands use recorded effort only, independent of goals and manual rest tags. In-progress and missing-baseline weeks have separate labels. The current week also shows usual effort by the same Amsterdam weekday/time and an estimated finish: recorded effort plus the median effort remaining at that point in up to 12 prior completed weeks (at least four required). Historical sessions count toward the same-time comparison only once finished. Tagged rest weeks pause projections, and comparisons are context rather than targets. In-progress weeks show their accumulated load as an outlined bar, with percentages marked “so far”; they are not automatically classified until the week ends. The dashboard and push summary also show a general planning guide: consider a lighter/recovery week every 4–8 weeks of sustained hard training, adjusted to fatigue and recovery rather than treated as a fixed requirement. Rest/deload/recovery tags also make check-ins recovery-focused, pause training milestone pushes, and add context to Monday summaries. They do not change the stored goals, verdicts, totals, or streaks.
 
 A week is judged two independent ways, and that is the point:
 
@@ -271,47 +271,37 @@ again — set a comparison start (the date field under the recovery chart, or
 `POST /api/weekly/comparison` with `{ "from": "YYYY-MM-DD" }`; `null` clears it; stored in
 `settings` as `weekly.comparisonFrom`). Weeks from that Monday on compare only with weeks
 from then on, so the first four after it show no typical; earlier weeks keep comparing among
-themselves. The pace projection and the Telegram texts honour it too.
+themselves. The pace projection and the notification texts honour it too.
 
 ### The Monday 10:00 message
 
-A timer sends last week's review to Telegram every Monday at 10:00 Amsterdam time. Flex
+Every message the app writes — this one, the milestones, the silence alert and the Thursday
+check-in — is stored in the `notifications` table and shown under the bell on every page
+(and in the phone app). Nothing is sent anywhere else: the Telegram channel was removed on
+2026-12-18. `notify()` in `functions/notifications.ts` is the one place a new channel (a push
+to the phone, say) would go.
+
+A timer posts last week's review every Monday at 10:00 Amsterdam time. Flex
 Consumption ignores `WEBSITE_TIME_ZONE`, so the schedule fires at both 08:00 and 09:00 UTC
-and the handler sends only when the local hour is 10 — that is what keeps it right on both
+and the handler posts only when the local hour is 10 — that is what keeps it right on both
 sides of a DST change.
 
-Setting it up, once:
-
-1. In Telegram, message **@BotFather** → `/newbot` → follow the prompts. It gives you a
-   token like `123456789:ABC…`.
-2. Open a chat with your new bot and send it any message.
-3. Get your chat id: `curl -s "https://api.telegram.org/bot<TOKEN>/getUpdates"` and read
-   `result[0].message.chat.id`.
-4. Store both:
-
-```bash
-az functionapp config appsettings set -g "$AZURE_RESOURCE_GROUP" -n "$AZURE_FUNCTION_APP" \
-  --settings TELEGRAM_BOT_TOKEN="<token>" TELEGRAM_CHAT_ID="<chat id>"
-```
-
-Then test without waiting for Monday:
+Test without waiting for Monday:
 
 ```bash
 # What would it say?
 curl -s "$WORKOUTS_URL/api/notify/weekly" -H "x-api-key: $KEY"
 # As if run on a given Monday
 curl -s "$WORKOUTS_URL/api/notify/weekly?for=2026-09-28" -H "x-api-key: $KEY"
-# Send it now
+# Post it now (it lands under the bell)
 curl -s -X POST "$WORKOUTS_URL/api/notify/weekly" -H "x-api-key: $KEY"
 ```
-
-With Telegram unconfigured the timer logs and does nothing; `POST` returns 503 saying so.
 
 ### Milestones, the moment they happen
 
 Some things should not wait for Monday. After every ingest — a Shortcut post, the daily
 Health Auto Export batch — the week in progress is re-read and anything newly earned goes
-to Telegram:
+to the notifications:
 
 | Key | When |
 | --- | --- |
@@ -339,7 +329,7 @@ curl -s -X POST "$WORKOUTS_URL/api/notify/milestones" -H "x-api-key: $KEY"   # s
 There are two automations on the phone — the workout export and the health-metrics export
 (sleep, heart rate, steps) — and each successful push stamps its own key in the `settings`
 table. A timer at 07:30 UTC checks both and, when **either has been silent for three
-days**, sends a Telegram message naming which one, when it was last seen, and what to do
+days**, posts a notification naming which one, when it was last seen, and what to do
 (run the shortcut, check its automation). It nags again after a further three days of
 silence, not daily. Without this, a dead automation looks exactly like a quiet week — or
 a run of nights with no sleep data.

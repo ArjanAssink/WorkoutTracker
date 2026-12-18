@@ -9,7 +9,7 @@ import { getSettingsRepository } from "./shared.js";
  * A dead man's switch for the phone's automations. There are two: the workout batch and
  * the health-metrics batch (sleep, heart rate, steps). Each successful push stamps its own
  * key in the settings table; a daily timer looks at both and, when either has been silent
- * for three days, says so on Telegram. Silence from the phone otherwise looks exactly
+ * for three days, says so in the notifications. Silence from the phone otherwise looks exactly
  * like a quiet week, or a night with no sleep data.
  *
  *   GET /api/notify/stale   last push of each kind, how old, whether an alert would go out
@@ -55,7 +55,6 @@ export async function staleTimer(_timer: Timer, context: InvocationContext): Pro
   const now = new Date();
   const s = await staleStatus(now);
   if (!s.wouldAlert) { context.log(`Push watch: ${s.pushes.map((p) => `${p.kind} ${p.lastPush?.at ?? "never"} (${p.daysSince ?? "—"} d)`).join(", ")}`); return; }
-  if (!config().telegram) { context.warn("Stale-data alert not sent: Telegram is not configured"); return; }
   const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { timeZone: "Europe/Amsterdam", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const quiet = s.pushes.filter((p) => p.stale);
   const names: Record<PushKind, string> = { workouts: "workout export", metrics: "health-metrics export (sleep, heart rate, steps)" };
