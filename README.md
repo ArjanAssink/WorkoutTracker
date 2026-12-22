@@ -772,11 +772,16 @@ own* baselines, with the breakdown shown wherever the number is:
 | Component | Against | Scale | Weight |
 | --- | --- | --- | --- |
 | Sleep | 90-day typical night | 100 at typical, 0 at half of it | 30 |
-| HRV | 28-day baseline | 100 at baseline, 0 at −40 % | 25 |
-| Resting HR | 28-day baseline | 100 at baseline, 0 at +10 bpm | 25 |
+| HRV | 60-day normal, ln(ms), in your own sd | 100 within ±0.5 sd, −40 per sd beyond | 25 |
+| Resting HR | 60-day normal, in your own sd | the same | 25 |
 | Wake-ups | typical count | −12 per extra wake-up | 10 |
 | Respiratory rate | 90-day typical | −25 per breath/min above | 5 |
 | Wrist temperature | 28-day baseline | −40 per +0.5 °C | 5 |
+
+The method, why it is built this way and the research behind it (HRV on the log scale,
+the smallest worthwhile change, why load is never blended in, what the acute:chronic
+ratio can and cannot say) are in [docs/readiness.md](docs/readiness.md), shared with the
+Coach.local app.
 
 A missing component drops out and the rest are renormalised; a day needs sleep plus one
 heart signal to be rated at all. Better than baseline never scores above 100 — rested is

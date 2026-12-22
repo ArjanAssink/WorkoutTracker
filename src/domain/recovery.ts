@@ -252,12 +252,26 @@ function strip<R = Partial<RecoveryDay>>(o: object): R {
 // ---------------------------------------------------------------------------
 
 export const BASELINE_DAYS = 28;
+/**
+ * HRV and resting heart rate are rated against the 60 days before the night (HRV4Training's
+ * window; Plews and Buchheit use several weeks), as a mean and a standard deviation, so a change
+ * is judged against your own day-to-day noise rather than a fixed percentage.
+ */
+export const NORMAL_DAYS = 60;
+/** Values the 60-day window must hold before it is used: two weeks, as everywhere else. */
+export const MIN_NORMAL_VALUES = 14;
+
+/** Your normal for one signal: centre, spread and how many days it rests on. HRV's is in ln(ms). */
+export interface SignalNormal { mean: number; sd: number; n: number }
 
 export interface RecoveryDayView extends RecoveryDay {
-  /** Median of the previous 28 days with a value, so a day can be read as above or below its own normal. */
+  /** Median of the previous 28 days with a value: the line drawn through the daily charts. */
   restingHeartRateBaseline?: number;
   hrvBaseline?: number;
   wristTemperatureBaseline?: number;
+  /** The previous 60 days the rating judges against: HRV as mean and sd of ln(ms), resting HR in bpm. */
+  hrvNormal?: SignalNormal;
+  restingHeartRateNormal?: SignalNormal;
 }
 
 export function withBaselines(days: RecoveryDay[], window = BASELINE_DAYS): RecoveryDayView[] {
@@ -268,11 +282,22 @@ export function withBaselines(days: RecoveryDay[], window = BASELINE_DAYS): Reco
     for (let j = i - 1; j >= 0 && sorted[j]!.date >= from; j--) { const v = pick(sorted[j]!); if (v !== undefined) values.push(v); }
     return values.length >= 7 ? Math.round(median(values) * 10) / 10 : undefined;
   };
+  const normal = (i: number, pick: (d: RecoveryDay) => number | undefined): SignalNormal | undefined => {
+    const from = shiftDate(sorted[i]!.date, -NORMAL_DAYS);
+    const values: number[] = [];
+    for (let j = i - 1; j >= 0 && sorted[j]!.date >= from; j--) { const v = pick(sorted[j]!); if (v !== undefined && Number.isFinite(v)) values.push(v); }
+    if (values.length < MIN_NORMAL_VALUES) return undefined;
+    const mean = values.reduce((n, x) => n + x, 0) / values.length;
+    const sd = Math.sqrt(values.reduce((n, x) => n + (x - mean) ** 2, 0) / (values.length - 1));
+    return { mean: Math.round(mean * 1000) / 1000, sd: Math.round(sd * 1000) / 1000, n: values.length };
+  };
   return sorted.map((d, i) => strip<RecoveryDayView>({
     ...d,
     restingHeartRateBaseline: base(i, (x) => x.restingHeartRate),
     hrvBaseline: base(i, (x) => x.hrv),
     wristTemperatureBaseline: base(i, (x) => x.wristTemperature),
+    hrvNormal: normal(i, (x) => (x.hrv && x.hrv > 0 ? Math.log(x.hrv) : undefined)),
+    restingHeartRateNormal: normal(i, (x) => x.restingHeartRate),
   }));
 }
 
@@ -359,8 +384,8 @@ const round1 = (n: number | undefined) => (n === undefined ? undefined : Math.ro
  * because a number alone invites arguing with it.
  *
  *   sleep duration   vs the 90-day typical night   100 at typical, 0 at half of it
- *   HRV              vs the 28-day baseline         100 at baseline, 0 at −40%
- *   resting HR       vs the 28-day baseline         100 at baseline, 0 at +10 bpm
+ *   HRV              vs your 60-day normal (ln)     100 inside the normal band, −40 per sd beyond it
+ *   resting HR       vs your 60-day normal          the same, in bpm
  *   wake-ups         vs the typical count           −12 per extra wake-up
  *   respiratory rate vs the typical                 −25 per breath/min above (illness tell)
  *   wrist temperature vs the 28-day baseline        −40 per +0.5 °C (same)
@@ -391,6 +416,26 @@ export interface TypicalNight {
 
 const clamp = (n: number) => Math.max(0, Math.min(100, n));
 
+/**
+ * HRV and resting heart rate are scored by how far the night sits from your normal in your own
+ * standard deviations (z, signed so that positive is better), not by a fixed percentage:
+ *
+ * - HRV is compared on the log scale. Its distribution is skewed and its error grows with its size,
+ *   so the literature analyses ln(HRV) (Plews 2012; Buchheit 2014; the AIS HRV best-practice guide).
+ * - Inside ±{@link SWC_SD} sd is "no worthwhile change" (the smallest worthwhile change of Plews and
+ *   Javaloyes): it scores 100, because day-to-day noise is not a recovery deficit.
+ * - Past that, {@link POINTS_PER_SD} points per sd: 0 at 3 sd below.
+ * - Floors keep a very steady history from turning a small wobble into many sd.
+ */
+export const SWC_SD = 0.5;
+export const POINTS_PER_SD = 40;
+export const LN_HRV_SD_FLOOR = 0.08;
+export const RESTING_HR_SD_FLOOR = 1.5;
+
+export function scoreFromZ(z: number): number {
+  return clamp(100 - Math.max(0, -z - SWC_SD) * POINTS_PER_SD);
+}
+
 export function ratingLabel(score: number): RatingLabel {
   return score >= 80 ? "recovered" : score >= 65 ? "okay" : score >= 50 ? "under-recovered" : "run down";
 }
@@ -402,13 +447,15 @@ export function rateDay(day: RecoveryDayView, typical: TypicalNight): Rating | u
     const diff = Math.round((day.sleepAsleepSeconds - typical.asleepSeconds) / 60);
     parts.push({ key: "sleep", label: "Sleep", score: clamp(((ratio - 0.5) / 0.5) * 100), weight: 30, detail: `${diff >= 0 ? "+" : "−"}${Math.abs(diff)} min vs typical` });
   }
-  if (day.hrv !== undefined && day.hrvBaseline) {
-    const pct = ((day.hrv - day.hrvBaseline) / day.hrvBaseline) * 100;
-    parts.push({ key: "hrv", label: "HRV", score: clamp(100 + pct * 2.5), weight: 25, detail: `${pct >= 0 ? "+" : ""}${Math.round(pct)}% vs baseline` });
+  if (day.hrv !== undefined && day.hrv > 0 && day.hrvNormal) {
+    const z = (Math.log(day.hrv) - day.hrvNormal.mean) / Math.max(day.hrvNormal.sd, LN_HRV_SD_FLOOR);
+    const pct = (day.hrv / Math.exp(day.hrvNormal.mean) - 1) * 100;
+    parts.push({ key: "hrv", label: "HRV", score: scoreFromZ(z), weight: 25, detail: `${signed(Math.round(pct))}% vs normal` });
   }
-  if (day.restingHeartRate !== undefined && day.restingHeartRateBaseline !== undefined) {
-    const delta = day.restingHeartRate - day.restingHeartRateBaseline;
-    parts.push({ key: "rhr", label: "Resting HR", score: clamp(100 - delta * 10), weight: 25, detail: `${delta > 0 ? "+" : ""}${Math.round(delta * 10) / 10} bpm vs baseline` });
+  if (day.restingHeartRate !== undefined && day.restingHeartRateNormal) {
+    const delta = day.restingHeartRate - day.restingHeartRateNormal.mean;
+    const z = -delta / Math.max(day.restingHeartRateNormal.sd, RESTING_HR_SD_FLOOR);
+    parts.push({ key: "rhr", label: "Resting HR", score: scoreFromZ(z), weight: 25, detail: `${signed(Math.round(delta * 10) / 10)} bpm vs normal` });
   }
   if (day.sleepAwakenings !== undefined && typical.awakenings !== undefined) {
     const extra = day.sleepAwakenings - typical.awakenings;
@@ -442,6 +489,11 @@ export function rateWeek(ratings: Rating[], bedtimeSdMinutes: number | undefined
     parts.push({ key: "consistency", label: "Bedtime consistency", score: clamp(100 - Math.max(0, bedtimeSdMinutes - 30) * (100 / 90)), weight: 15, detail: `±${bedtimeSdMinutes} min` });
   }
   return combine(parts);
+}
+
+/** +5, −3, 0: a typographic minus, as the sleep line already uses. */
+function signed(n: number): string {
+  return n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : "0";
 }
 
 function combine(parts: RatingComponent[]): Rating {

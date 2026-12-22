@@ -105,6 +105,16 @@ describe("withBaselines", () => {
     expect(v[10]!.restingHeartRateBaseline).toBe(56);
     expect(v[39]!.hrvBaseline).toBe(50);
   });
+  it("gives each day its 60-day normal once two weeks of values exist, HRV on the log scale", () => {
+    const days = Array.from({ length: 70 }, (_, i) => ({
+      date: new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10), restingHeartRate: 55 + (i % 3), hrv: i % 2 ? 40 : 60, source: "health-export" as const, recordedAt: "x",
+    }));
+    const v = withBaselines(days);
+    expect(v[13]!.hrvNormal).toBeUndefined();
+    expect(v[14]!.restingHeartRateNormal?.n).toBe(14);
+    expect(v[69]!.restingHeartRateNormal).toMatchObject({ mean: 56, n: 60 });
+    expect(v[69]!.hrvNormal!.mean).toBeCloseTo((Math.log(40) + Math.log(60)) / 2, 3); // geometric, not 50
+  });
 });
 
 describe("weeklyRecovery", () => {
@@ -165,7 +175,9 @@ describe("extractRecovery — Health Auto Export metrics", () => {
 
 describe("the recovery rating", () => {
   const typical = { asleepSeconds: 8 * 3600, awakenings: 3, respiratoryRate: 12.5 };
-  const base = { date: "2026-10-08", source: "health-export" as const, recordedAt: "x", restingHeartRateBaseline: 60, hrvBaseline: 50, wristTemperatureBaseline: 36 };
+  // Normal: HRV 50 ms with an sd of 0.1 on the log scale (about ±10 %), resting HR 60 ± 2 bpm.
+  const hrvNormal = { mean: Math.log(50), sd: 0.1, n: 60 }, restingHeartRateNormal = { mean: 60, sd: 2, n: 60 };
+  const base = { date: "2026-10-08", source: "health-export" as const, recordedAt: "x", restingHeartRateBaseline: 60, hrvBaseline: 50, wristTemperatureBaseline: 36, hrvNormal, restingHeartRateNormal };
 
   it("scores a textbook night at 100 and labels it recovered", () => {
     const r = rateDay({ ...base, sleepAsleepSeconds: 8 * 3600, hrv: 55, restingHeartRate: 59, sleepAwakenings: 2, respiratoryRate: 12.3, wristTemperature: 35.9 }, typical)!;
@@ -174,15 +186,37 @@ describe("the recovery rating", () => {
     expect(r.components.map((c) => c.key)).toEqual(["sleep", "hrv", "rhr", "wakeups", "resp", "temp"]);
   });
 
-  it("drops with short sleep, a raised resting pulse and a sunken HRV, each on its own scale", () => {
-    const r = rateDay({ ...base, sleepAsleepSeconds: 6 * 3600, hrv: 40, restingHeartRate: 65 }, typical)!;
+  it("drops with short sleep, a raised resting pulse and a sunken HRV, each against its own spread", () => {
+    // 1.75 sd below normal each: 1.25 sd past the smallest worthwhile change, 40 points per sd.
+    const r = rateDay({ ...base, sleepAsleepSeconds: 6 * 3600, hrv: 50 * Math.exp(-0.175), restingHeartRate: 63.5 }, typical)!;
     const by = Object.fromEntries(r.components.map((c) => [c.key, c]));
     expect(by.sleep!.score).toBe(50);  // 6 of 8 hours: ratio 0.75
-    expect(by.hrv!.score).toBe(50);    // −20%
-    expect(by.rhr!.score).toBe(50);    // +5 bpm
+    expect(by.hrv!.score).toBe(50);
+    expect(by.rhr!.score).toBe(50);
     expect(r.score).toBe(50);
     expect(r.label).toBe("under-recovered");
-    expect(by.rhr!.detail).toBe("+5 bpm vs baseline");
+    expect(by.rhr!.detail).toBe("+3.5 bpm vs normal");
+    expect(by.hrv!.detail).toBe("−16% vs normal");
+  });
+
+  it("does not mark down a change inside your day-to-day noise", () => {
+    // −4 % with a ±10 % spread is 0.4 sd: inside the smallest worthwhile change.
+    const r = rateDay({ ...base, sleepAsleepSeconds: 8 * 3600, hrv: 48, restingHeartRate: 60.8 }, typical)!;
+    expect(r.components.find((c) => c.key === "hrv")!.score).toBe(100);
+    expect(r.components.find((c) => c.key === "rhr")!.score).toBe(100);
+  });
+
+  it("judges the same drop by your own spread, with a floor for a very steady history", () => {
+    const at = (sd: number) => rateDay({ ...base, hrvNormal: { ...hrvNormal, sd }, sleepAsleepSeconds: 8 * 3600, hrv: 40 }, typical)!
+      .components.find((c) => c.key === "hrv")!.score;
+    expect(at(0.25)).toBeGreaterThan(at(0.1));   // −20 % is under 1 sd for a noisy HRV, over 2 for a steady one
+    expect(at(0.01)).toBe(at(0.08));             // the floor
+    expect(at(0.1)).toBe(31);                    // ln(0.8) = −0.223 → z −2.23 → 100 − 1.73 × 40
+  });
+
+  it("has no HRV or resting-HR part until two weeks of normal exist", () => {
+    const { hrvNormal: _h, restingHeartRateNormal: _r, ...young } = base;
+    expect(rateDay({ ...young, sleepAsleepSeconds: 8 * 3600, hrv: 50, restingHeartRate: 60 }, typical)).toBeUndefined();
   });
 
   it("renormalises when a signal is missing, and refuses without sleep plus a heart signal", () => {
@@ -200,7 +234,7 @@ describe("the recovery rating", () => {
 
   it("rates a week from its days and its bedtime regularity", () => {
     const good = rateDay({ ...base, sleepAsleepSeconds: 8 * 3600, hrv: 50, restingHeartRate: 60 }, typical)!;
-    const poor = rateDay({ ...base, sleepAsleepSeconds: 6 * 3600, hrv: 40, restingHeartRate: 65 }, typical)!;
+    const poor = rateDay({ ...base, sleepAsleepSeconds: 6 * 3600, hrv: 40, restingHeartRate: 64 }, typical)!;
     const steady = rateWeek([good, good, poor], 20)!;
     const erratic = rateWeek([good, good, poor], 120)!;
     expect(steady.score).toBeGreaterThan(erratic.score);

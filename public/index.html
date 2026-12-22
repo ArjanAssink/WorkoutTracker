@@ -446,7 +446,7 @@ body > #app-force-refresh { position:fixed; z-index:10000; right:max(16px,env(sa
         <div class="tile" id="readiness-recovery"></div>
         <div class="tile" id="readiness-load"></div>
       </div>
-      <p class="note" style="margin:10px 0 0">Recovery is last night’s rating (sleep, HRV, resting HR, wake-ups, breathing, temperature against your baselines) compared with your previous 60 nights. Load is the last 7 days against the last 42, exponentially weighted. They are kept as two numbers: hard training already shows up in HRV and resting HR.</p>
+      <p class="note" style="margin:10px 0 0">Recovery is last night’s rating (sleep, HRV, resting HR, wake-ups, breathing, temperature, each against your own normal; a change within your everyday spread costs nothing) compared with your previous 60 nights. Each bar is that part’s points out of 100. Load is the last 7 days against the last 42, exponentially weighted. They are kept as two numbers: hard training already shows up in HRV and resting HR. <a href="/api/recovery#method">How it’s worked out</a></p>
     </section>
 
     <section class="card" id="last-lift" aria-labelledby="last-lift-heading" hidden>

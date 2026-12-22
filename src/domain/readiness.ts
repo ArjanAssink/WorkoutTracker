@@ -1,4 +1,4 @@
-import { BASELINE_DAYS, rateDay, typicalNight, withBaselines, type Rating, type RecoveryDay } from "./recovery.js";
+import { NORMAL_DAYS, rateDay, typicalNight, withBaselines, type Rating, type RecoveryDay } from "./recovery.js";
 import type { Workout } from "./workout.js";
 
 /**
@@ -203,7 +203,7 @@ export interface Readiness {
 export const TYPICAL_DAYS = 90;
 
 /** How far back the recovery rows must reach: the comparison window, its baselines, and the typical night. */
-export const READINESS_LEAD_IN_DAYS = RELATIVE_WINDOW_DAYS + 7 + Math.max(BASELINE_DAYS, TYPICAL_DAYS);
+export const READINESS_LEAD_IN_DAYS = RELATIVE_WINDOW_DAYS + 7 + Math.max(NORMAL_DAYS, TYPICAL_DAYS);
 
 /** Everything the dashboard's "Today" card shows, from rows reaching back {@link READINESS_LEAD_IN_DAYS} and workouts {@link LOAD_LEAD_IN_DAYS}. */
 export function readiness(days: RecoveryDay[], workouts: Workout[], asOf: string): Readiness {

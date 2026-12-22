@@ -60,6 +60,7 @@ h1 { font-size: 20px; font-weight: 600; margin: 0; letter-spacing: -0.01em; }
 .delta[data-s="good"]::before { background: var(--status-good); } .delta[data-s="warn"]::before { background: var(--status-warn); } .delta[data-s="bad"]::before { background: var(--status-bad); }
 .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 18px 18px 14px; margin-bottom: 16px; }
 .card-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 4px; flex-wrap: wrap; } .card h2 { font-size: 14px; font-weight: 600; margin: 0; } .card .note { font-size: 12px; color: var(--text-muted); } .card .plot { margin-top: 14px; }
+.method { font-size: 13px; line-height: 1.55; color: var(--text-secondary); } .method summary { cursor: pointer; color: var(--text-primary); font-weight: 600; font-size: 14px; } .method h3 { font-size: 13px; color: var(--text-primary); margin: 16px 0 4px; } .method p, .method li { margin: 4px 0; } .method ol { padding-left: 20px; font-size: 12px; } .method a { color: var(--series-1, inherit); }
 .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; } .two .card { margin-bottom: 16px; }
 .smalls { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-top: 10px; }
 .small { padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; } .small .label { font-size: 12px; color: var(--text-muted); } .small .value { font-size: 18px; font-weight: 600; } .small .sub { font-size: 11px; color: var(--text-muted); }
@@ -191,6 +192,43 @@ body > #app-force-refresh { position:fixed; z-index:10000; right:max(16px,env(sa
       <div class="smalls" id="smalls"></div>
     </div>
 
+    <div class="card method" id="method">
+      <details>
+        <summary>How the rating is worked out, and the research behind it</summary>
+        <h3>Two reads, never one number</h3>
+        <p>The dashboard’s Today card reads recovery (how your body looks) beside training load (what you have asked of it). They are never added together: hard training already lowers HRV and raises resting heart rate, so mixing load in would count it twice.</p>
+        <h3>The 0–100 rating</h3>
+        <p>Each part scores 0–100 and the rating is their weighted mean: sleep 30, HRV 25, resting HR 25, wake-ups 10, respiratory rate 5, wrist temperature 5. A missing part drops out and the rest are weighed up; a night needs sleep plus HRV or resting HR. Better than usual never scores above 100.</p>
+        <ul>
+          <li><b>Sleep</b> against your typical night (median of the last 90 days): 100 at typical, 0 at half of it.</li>
+          <li><b>HRV</b> and <b>resting HR</b> against your own normal over the 60 days before (mean and spread; HRV on a log scale [1][2][6]). Within half a standard deviation is the <i>smallest worthwhile change</i> [1][3]: everyday noise, 100 points. Past it, 40 points per standard deviation, 0 at three below. “−6% vs normal” is the night against the centre of that normal.</li>
+          <li><b>Wake-ups</b> −12 per wake-up over your typical; <b>respiratory rate</b> −25 per breath/min above typical; <b>wrist temperature</b> −40 per +0.5 °C over its 28-day median. Either of the last two under 50 turns the suggestion into “something may be brewing”.</li>
+        </ul>
+        <p>The rating is then compared with your previous 60 rated nights: within half a standard deviation (never narrower than ±3 points) is <i>about your usual</i>. The 7-night line on the Today card is that rating against the dashed usual.</p>
+        <h3>Training load</h3>
+        <p>The 7-day exponentially weighted average of daily effort (TRIMP) over the 42-day one [11]. Bands after Gabbett [10]: under 0.8 lighter, 0.8–1.3 in line, 1.3–1.5 building, over 1.5 spiking. Its use as an injury predictor is disputed [12][13][14], so it is shown only as how this week compares with your last six.</p>
+        <h3>Left out, for now</h3>
+        <p>A 7-day rolling HRV as the daily score [1][3] (the 60-night comparison plays that part); the day-to-day variation of HRV as a fatigue sign [1] (one case study); sleep debt over several nights [9] (mixed evidence). HRV is still the day’s average here; the Coach.local app already uses only the readings taken asleep. The weights are judgement, not research. Full write-up: <code>docs/readiness.md</code>.</p>
+        <h3>Sources</h3>
+        <ol>
+          <li>Plews, Laursen, Kilding, Buchheit (2012). HRV in elite triathletes: is variation in variability the key to effective training? <i>Eur J Appl Physiol</i> 112:3729–41. <a href="https://pubmed.ncbi.nlm.nih.gov/22367011/">PubMed</a></li>
+          <li>Buchheit (2014). Monitoring training status with HR measures: do all roads lead to Rome? <i>Front Physiol</i> 5:73. <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC3936188/">PMC</a></li>
+          <li>Javaloyes et al. (2019). Training prescription guided by heart-rate variability in cycling. <i>IJSPP</i> 14:23–32. <a href="https://pubmed.ncbi.nlm.nih.gov/29809080/">PubMed</a></li>
+          <li>Plews et al. (2014). Monitoring training with HRV: how much compliance is needed for valid assessment? <i>IJSPP</i> 9:783–90.</li>
+          <li>Altini. What’s your normal range for HRV? <a href="https://marcoaltini.substack.com/p/whats-your-normal-range-for-heart">HRV4Training</a></li>
+          <li>Australian Institute of Sport. HRV best-practice guide. <a href="https://www.ais.gov.au/__data/assets/pdf_file/0013/1130260/HRV-BPG_FINAL.pdf">PDF</a></li>
+          <li>Hernando et al. (2018). Validation of the Apple Watch for HRV during relax and mental stress. <i>Sensors</i> 18:2619. <a href="https://www.ncbi.nlm.nih.gov/pmc/articles/PMC6111985/">PMC</a></li>
+          <li>Validity of HRV measured with Apple Watch Series 6 compared to laboratory measures (2025). <a href="https://www.ncbi.nlm.nih.gov/pmc/articles/PMC12031371/">PMC</a></li>
+          <li>Fullagar et al. (2015). Sleep and athletic performance. <i>Sports Med</i> 45:161–86. <a href="https://pubmed.ncbi.nlm.nih.gov/25315456/">PubMed</a></li>
+          <li>Gabbett (2016). The training–injury prevention paradox. <i>Br J Sports Med</i> 50:273–80.</li>
+          <li>Williams et al. (2017). Better way to determine the acute:chronic workload ratio? <i>Br J Sports Med</i> 51:209–10.</li>
+          <li>Lolli et al. (2019). Mathematical coupling causes spurious correlation within the conventional ACWR. <i>Br J Sports Med</i> 53:921–2. <a href="https://bjsm.bmj.com/content/53/15/921">BJSM</a></li>
+          <li>Impellizzeri et al. (2020). Acute:chronic workload ratio: conceptual issues and fundamental pitfalls. <i>IJSPP</i> 15:907–13.</li>
+          <li>Impellizzeri et al. (2021). Time to dismiss ACWR and its underlying theory. <i>Sports Med</i> 51. <a href="https://iris.univr.it/retrieve/e34cfb98-e922-4c2f-aab5-18583ab7e31b/Impellizzeri_What%20Role%20Do%20Chronic%20Workloads%20Play_SportMed_2021.pdf">PDF</a></li>
+        </ol>
+      </details>
+    </div>
+
     <div id="error" class="err" hidden></div>
   </div>
 </div>
@@ -198,6 +236,7 @@ body > #app-force-refresh { position:fixed; z-index:10000; right:max(16px,env(sa
 
 <script type="module">
 "use strict";
+if (location.hash === "#method") document.querySelector("#method details").open = true;
 const KEY_STORAGE = "workout-tracker.apiKey", THEME_STORAGE = "workout-tracker.theme";
 const state = { key: "", data: null, range: "90" };
 function readStored(n) { try { return localStorage.getItem(n) ?? ""; } catch { return ""; } }

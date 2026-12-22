@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { app, type HttpRequest, type HttpResponseInit, type InvocationContext } from "@azure/functions";
 import { config } from "../config/index.js";
-import { BASELINE_DAYS, TYPICAL_NIGHT_DAYS, recoveryReport } from "../domain/recovery.js";
+import { NORMAL_DAYS, TYPICAL_NIGHT_DAYS, recoveryReport } from "../domain/recovery.js";
 import { LOAD_LEAD_IN_DAYS, READINESS_LEAD_IN_DAYS, readiness } from "../domain/readiness.js";
 import { RangeError_, resolveRange } from "../http/dateRange.js";
 import { isAuthorised } from "../http/auth.js";
@@ -26,8 +26,8 @@ export async function recoveryData(request: HttpRequest, context: InvocationCont
   }
   try {
     const toDate = range.to.toISOString().slice(0, 10);
-    // Baselines need the month before the range; the typical night needs a quarter.
-    const leadIn = new Date(range.from.getTime() - Math.max(BASELINE_DAYS, TYPICAL_NIGHT_DAYS) * 86_400_000).toISOString().slice(0, 10);
+    // The rating's normals need 60 days before the range; the typical night needs a quarter.
+    const leadIn = new Date(range.from.getTime() - Math.max(NORMAL_DAYS, TYPICAL_NIGHT_DAYS) * 86_400_000).toISOString().slice(0, 10);
     const [allDays, workouts] = await Promise.all([
       (await getRecoveryRepository()).list(leadIn, toDate),
       (await getRepository()).listAll({ from: range.from, to: range.to }),
