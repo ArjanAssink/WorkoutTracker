@@ -67,6 +67,14 @@ export interface RecoveryDay {
   restingHeartRate?: number;
   hrv?: number;
   hrvSamples?: number;
+  /**
+   * The mean of the HRV readings taken between falling asleep and waking (the chosen night's
+   * sleepStart–sleepEnd). Daytime readings move with posture, activity, caffeine and stress;
+   * the night is the closest to the standardised rest HRV studies measure. The rating prefers it
+   * (docs/readiness.md). Absent where the night or the readings' times are not known.
+   */
+  hrvNight?: number;
+  hrvNightSamples?: number;
   respiratoryRate?: number;
   spo2?: number;
   wristTemperature?: number;
@@ -126,6 +134,8 @@ export function dailyRecovery(
   // Steps come from the watch and the phone at once, each counting the same walk; the
   // day's figure is the largest single source, which is close to what Health shows.
   const stepsBySource = new Map<string, Map<string, number>>();
+  // Every HRV reading with its time, so each night can take the ones made while asleep.
+  const hrvReadings: Array<{ t: number; value: number }> = [];
   const mean = (key: string, value: number) => { const m = means.get(key) ?? { sum: 0, n: 0 }; m.sum += value; m.n += 1; means.set(key, m); };
 
   for (const s of input.samples ?? []) {
@@ -140,7 +150,15 @@ export function dailyRecovery(
         break;
       }
       case "restingHeartRate": { const d = localDay(s.start); if (d && s.value > 20 && s.value < 150) day(d).restingHeartRate = Math.round(s.value); break; }
-      case "hrv": { const d = localDay(s.start); if (d && s.value > 0 && s.value < 400) mean(`hrv|${d}`, s.value); break; }
+      case "hrv": {
+        const d = localDay(s.start);
+        if (d && s.value > 0 && s.value < 400) {
+          mean(`hrv|${d}`, s.value);
+          const t = parseInstant(s.start);
+          if (t !== undefined) hrvReadings.push({ t, value: s.value });
+        }
+        break;
+      }
       case "respiratoryRate": { const d = nightOf(s.start); if (d && s.value > 4 && s.value < 40) mean(`resp|${d}`, s.value); break; }
       case "spo2": { const d = localDay(s.start); const pct = s.value <= 1 ? s.value * 100 : s.value; if (d && pct > 50 && pct <= 100) mean(`spo2|${d}`, pct); break; }
       case "wristTemperature": { const d = nightOf(s.start); if (d && s.value > 30 && s.value < 42) day(d).wristTemperature = Math.round(s.value * 100) / 100; break; }
@@ -180,6 +198,17 @@ export function dailyRecovery(
       bedtimeMinutes: n.start ? wallMinutes(n.start, true) : undefined, wakeMinutes: wallMinutes(n.end, false),
       sleepSourceName: n.sourceName,
     }));
+  }
+
+  if (hrvReadings.length) {
+    hrvReadings.sort((a, b) => a.t - b.t);
+    for (const d of days.values()) {
+      if (!d.sleepAsleepSeconds || !d.sleepStart || !d.sleepEnd) continue;
+      const from = Date.parse(d.sleepStart), to = Date.parse(d.sleepEnd);
+      let sum = 0, n = 0;
+      for (const r of hrvReadings) { if (r.t > to) break; if (r.t >= from) { sum += r.value; n += 1; } }
+      if (n) { d.hrvNight = Math.round((sum / n) * 10) / 10; d.hrvNightSamples = n; }
+    }
   }
 
   return [...days.entries()]
@@ -271,6 +300,8 @@ export interface RecoveryDayView extends RecoveryDay {
   wristTemperatureBaseline?: number;
   /** The previous 60 days the rating judges against: HRV as mean and sd of ln(ms), resting HR in bpm. */
   hrvNormal?: SignalNormal;
+  /** The same over the nights' own HRV (`hrvNight`); the rating uses it once it exists. */
+  hrvNightNormal?: SignalNormal;
   restingHeartRateNormal?: SignalNormal;
 }
 
@@ -297,6 +328,7 @@ export function withBaselines(days: RecoveryDay[], window = BASELINE_DAYS): Reco
     hrvBaseline: base(i, (x) => x.hrv),
     wristTemperatureBaseline: base(i, (x) => x.wristTemperature),
     hrvNormal: normal(i, (x) => (x.hrv && x.hrv > 0 ? Math.log(x.hrv) : undefined)),
+    hrvNightNormal: normal(i, (x) => (x.hrvNight && x.hrvNight > 0 ? Math.log(x.hrvNight) : undefined)),
     restingHeartRateNormal: normal(i, (x) => x.restingHeartRate),
   }));
 }
@@ -447,10 +479,15 @@ export function rateDay(day: RecoveryDayView, typical: TypicalNight): Rating | u
     const diff = Math.round((day.sleepAsleepSeconds - typical.asleepSeconds) / 60);
     parts.push({ key: "sleep", label: "Sleep", score: clamp(((ratio - 0.5) / 0.5) * 100), weight: 30, detail: `${diff >= 0 ? "+" : "−"}${Math.abs(diff)} min vs typical` });
   }
-  if (day.hrv !== undefined && day.hrv > 0 && day.hrvNormal) {
-    const z = (Math.log(day.hrv) - day.hrvNormal.mean) / Math.max(day.hrvNormal.sd, LN_HRV_SD_FLOOR);
-    const pct = (day.hrv / Math.exp(day.hrvNormal.mean) - 1) * 100;
-    parts.push({ key: "hrv", label: "HRV", score: scoreFromZ(z), weight: 25, detail: `${signed(Math.round(pct))}% vs normal` });
+  // Asleep readings against a normal of asleep readings once two weeks of them exist; until then
+  // the day's average against the day averages, so one normal never mixes the two kinds.
+  const hrv = day.hrvNight !== undefined && day.hrvNight > 0 && day.hrvNightNormal
+    ? { v: day.hrvNight, normal: day.hrvNightNormal, asleep: true }
+    : day.hrv !== undefined && day.hrv > 0 && day.hrvNormal ? { v: day.hrv, normal: day.hrvNormal, asleep: false } : undefined;
+  if (hrv) {
+    const z = (Math.log(hrv.v) - hrv.normal.mean) / Math.max(hrv.normal.sd, LN_HRV_SD_FLOOR);
+    const pct = (hrv.v / Math.exp(hrv.normal.mean) - 1) * 100;
+    parts.push({ key: "hrv", label: "HRV", score: scoreFromZ(z), weight: 25, detail: `${signed(Math.round(pct))}% vs normal${hrv.asleep ? "" : " (day average)"}` });
   }
   if (day.restingHeartRate !== undefined && day.restingHeartRateNormal) {
     const delta = day.restingHeartRate - day.restingHeartRateNormal.mean;
@@ -489,6 +526,19 @@ export function rateWeek(ratings: Rating[], bedtimeSdMinutes: number | undefined
     parts.push({ key: "consistency", label: "Bedtime consistency", score: clamp(100 - Math.max(0, bedtimeSdMinutes - 30) * (100 / 90)), weight: 15, detail: `±${bedtimeSdMinutes} min` });
   }
   return combine(parts);
+}
+
+/** One part's share of the total: its weight over the weights present, and the points it adds. */
+export interface RatingTerm { key: string; label: string; score: number; share: number; adds: number }
+
+/**
+ * How a rating adds up: each part's points × its share of the weights present (missing parts
+ * drop out, so the shares always sum to 1). The adds sum to the score before rounding.
+ */
+export function ratingTerms(components: Array<{ key: string; label: string; score: number; weight: number }>): RatingTerm[] {
+  const total = components.reduce((n, c) => n + c.weight, 0);
+  if (!total) return [];
+  return components.map((c) => ({ key: c.key, label: c.label, score: c.score, share: c.weight / total, adds: (c.score * c.weight) / total }));
 }
 
 /** +5, −3, 0: a typographic minus, as the sleep line already uses. */

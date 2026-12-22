@@ -230,6 +230,15 @@ select:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; 
 .readiness-parts .bar b { position: absolute; inset: 0 auto 0 0; border-radius: 3px; }
 .readiness-parts .score { font-variant-numeric: tabular-nums; }
 .readiness-parts .score strong { color: var(--text-primary); font-weight: 600; }
+/* How the score adds up: each part's points × its share of the weights present. */
+.readiness-sum { margin-top: 12px; font-size: 13px; color: var(--text-secondary); }
+.readiness-sum summary { cursor: pointer; color: var(--text-primary); }
+.readiness-sum table { border-collapse: collapse; margin-top: 6px; width: 100%; font-variant-numeric: tabular-nums; }
+.readiness-sum th, .readiness-sum td { text-align: right; padding: 2px 0 2px 12px; font-weight: 400; }
+.readiness-sum th:first-child, .readiness-sum td:first-child { text-align: left; padding-left: 0; }
+.readiness-sum thead th { color: var(--text-muted); font-size: 12px; }
+.readiness-sum tfoot td { white-space: nowrap; border-top: 1px solid var(--border); color: var(--text-primary); font-weight: 600; padding-top: 4px; }
+.readiness-sum p { margin: 6px 0 0; font-size: 12px; color: var(--text-muted); }
 @media (max-width: 420px) { .readiness-parts { grid-template-columns: max-content minmax(36px, 1fr); } .readiness-parts .score { grid-column: 1 / -1; margin: -4px 0 4px; } }
 
 /* ---- Cards ---- */
@@ -2035,6 +2044,7 @@ function renderReadiness() {
       el("div", "sub", sub.join(" · ")),
       ...(rec.trend.length >= 2 ? [readinessSpark(rec.trend, rec.usual?.mean)] : []),
       parts,
+      readinessSum(rec.rating),
     );
   }
 
@@ -2052,6 +2062,32 @@ function renderReadiness() {
       el("div", "sub", "Under 0.8 fresh · 0.8–1.3 balanced · 1.3–1.5 building · over 1.5 spiking"),
     );
   }
+}
+
+/** "How the 80 adds up": each part's points × its share of the weights present, summed. */
+function readinessSum(rating) {
+  const total = rating.components.reduce((n, c) => n + c.weight, 0);
+  const box = el("details", "readiness-sum");
+  box.append(el("summary", "", `How the ${rating.score} adds up`));
+  const table = el("table");
+  const head = el("thead"), hr = el("tr");
+  for (const t of ["", "Points", "Weight", "Adds"]) hr.append(el("th", "", t));
+  head.append(hr);
+  const body = el("tbody");
+  let sum = 0;
+  for (const c of rating.components) {
+    const share = c.weight / total, adds = c.score * share;
+    sum += adds;
+    const tr = el("tr");
+    tr.append(el("td", "", c.label), el("td", "", String(c.score)), el("td", "", `${Math.round(share * 100)}%`), el("td", "", adds.toFixed(1)));
+    body.append(tr);
+  }
+  const foot = el("tfoot"), fr = el("tr");
+  fr.append(el("td", "", "Recovery"), el("td"), el("td", "", "100%"), el("td", "", `${sum.toFixed(1)} → ${rating.score}`));
+  foot.append(fr);
+  table.append(head, body, foot);
+  box.append(table, el("p", "", "Each part's points times its weight. Weights are sleep 30, HRV 25, resting HR 25, wake-ups 10, respiratory rate 5, wrist temperature 5; a part without data drops out and the others are weighed up to 100%."));
+  return box;
 }
 
 /** The last seven rated nights: one series, a dashed line at your usual. Values are also in the tooltips' aria labels. */

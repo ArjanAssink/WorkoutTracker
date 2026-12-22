@@ -1,3 +1,4 @@
+import { ratingTerms } from "../domain/recovery.js";
 import type { ApiCall } from "./tools.js";
 
 /**
@@ -234,7 +235,19 @@ export function readinessBrief(body: unknown): Brief {
   const rating = recovery && isRecord(recovery["rating"]) ? recovery["rating"] : undefined;
   if (recovery && rating) {
     lines.push(`Last night's recovery: ${rating["score"]}/100, "${rating["label"]}", ${recovery["band"] === "usual" ? "about usual" : `${recovery["band"]} usual`} against the previous ${isRecord(recovery["usual"]) ? recovery["usual"]["days"] : 60} nights${recovery["stale"] === true ? " (data is stale)" : ""}.`);
-    for (const c of arr(rating["components"])) lines.push(`- ${c["label"]}: ${c["detail"]}`);
+    // Each part with its points, its share of the total and what it adds, then the sum: so a
+    // question like "why only 80?" can be answered from the brief alone.
+    const parts = arr(rating["components"]);
+    const terms = ratingTerms(parts.map((c) => ({ key: String(c["key"] ?? c["label"]), label: String(c["label"]), score: num(c["score"]) ?? NaN, weight: num(c["weight"]) ?? NaN })));
+    const ok = terms.length === parts.length && terms.every((t) => Number.isFinite(t.adds));
+    parts.forEach((c, i) => {
+      const t = ok ? terms[i]! : undefined;
+      lines.push(`- ${c["label"]}: ${c["detail"]}${t ? ` → ${t.score}/100 points, weighs ${Math.round(t.share * 100)}%, adds ${t.adds.toFixed(1)}` : ""}`);
+    });
+    if (ok && terms.length) {
+      const sum = terms.reduce((n, t) => n + t.adds, 0);
+      lines.push(`How it adds up: ${terms.map((t) => t.adds.toFixed(1)).join(" + ")} = ${sum.toFixed(1)}, shown as ${rating["score"]} (each part's points × its weight; missing parts drop out and the rest are weighed up).`);
+    }
   } else lines.push("No recovery rating for last night.");
   const load = isRecord(body["load"]) ? body["load"] : undefined;
   if (load) {

@@ -7,9 +7,11 @@ why, and which research it rests on. The two copies of this file are kept the sa
 (WorkoutTracker `docs/readiness.md`, CoachLocal `docs/readiness.md`). Change the numbers
 here and in both code bases together.
 
-Last revised 2026-12-22, when HRV and resting heart rate moved from fixed scales against a
-28-day median to z-scores against a 60-day normal, and the app began taking HRV from the
-readings made while asleep.
+Last revised 2026-12-22. That day HRV and resting heart rate moved from fixed scales against a
+28-day median to z-scores against a 60-day normal. Both places began taking HRV from the
+readings made while asleep, and both began showing how the parts add up to the score. The
+thresholds were also checked against the person's own history (see "Checked against your own
+history").
 
 ## The shape: two reads, never one number
 
@@ -45,6 +47,27 @@ rested is the ceiling, not a bonus.
 The app reads only sleep, HRV and resting heart rate from Health. Its rating renormalises
 over those three, so the same night can score a few points differently in the two places.
 
+### How the parts add up
+
+The score is each part's points times its share of the weights present, summed:
+
+    score = Σ points × weight ÷ Σ weights (of the parts that have data)
+
+For example, a night with all six parts: sleep 90 × 30 % + HRV 100 × 25 % + resting HR 50 × 25 %
++ wake-ups 80 × 10 % + respiratory rate 100 × 5 % + wrist temperature 80 × 5 %
+= 27.0 + 25.0 + 12.5 + 8.0 + 5.0 + 4.0 = 81.5, shown as 82. A night without wrist temperature
+divides by 95 instead of 100, so each remaining weight counts slightly more.
+
+Every screen that shows the score also shows this sum:
+- **Website, Today card:** "How the score adds up" (points, weight share, what each adds, the total).
+- **Spoken Ask (Workout Sync app):** gets the same from `GET /api/brief/readiness`.
+- **Coach.local:** a "Points × weight" line under the bars, and a "How the score adds up" section
+  on the Recovery screen.
+
+Each bar shows a part's points out of 100, never the measurement itself. "HRV 86" means 86 of
+100 points, not 86 ms or 86 % of normal; the measurement is the text beside it, e.g. "−6% vs
+normal"
+
 ### HRV and resting heart rate, in detail
 
 For each night:
@@ -75,7 +98,7 @@ Why this and not a fixed percentage:
   enough to estimate a spread, and short enough to follow fitness and the seasons. The
   "above / about / below your usual" comparison also uses 60 nights.
 
-### HRV from the night (app)
+### HRV from the night
 
 Apple Watch stores HRV as SDNN from short background readings, several a day and more
 overnight. The research measures HRV at standardised rest, usually on waking or during
@@ -83,13 +106,26 @@ sleep [2]. WHOOP and Oura use the night. Daytime readings move with posture, act
 caffeine and stress. Apple Watch HRV agrees reasonably with ECG at rest, much less well
 otherwise [7][8].
 
-So **the app now takes each night's HRV as the mean of the readings made between falling
-asleep and waking**. Only on a day with no night in Health does it fall back to the day's
-average.
+So **each night's HRV is the mean of the readings made between falling asleep and waking**:
 
-The **website** still stores the day's average. Changing it means keeping the reading times
-through the import and re-importing the history, otherwise old and new values would sit in
-one baseline. That is open (see below).
+- **App:** `Sleep.overnight`. It reads the HRV samples straight from Health, so all the history
+  it shows is on the new basis. Only a day with no night in Health falls back to the day's
+  average.
+- **Website:** `dailyRecovery` keeps each reading's time and stores `hrvNight` (and
+  `hrvNightSamples`) beside the day average `hrv`. This works for the export import and the
+  Workout Sync app's raw records. Health Auto Export sends HRV already aggregated by day,
+  without times, so its rows keep only the day average. The rating uses `hrvNight` against a
+  normal built from `hrvNight` values once 14 of them exist in the 60 days before. Until then
+  it uses the day average against day averages and says so: "vs normal (day average)". A
+  normal therefore never mixes the two kinds. Older rows gain `hrvNight` when the history is
+  re-imported (`npm run sync`); rows merge, so nothing else changes.
+
+### Per-signal reads (app)
+
+The Recovery screen also shows each signal on its own, as better / usual / worse than your
+previous 60 days. The suggestion falls back to these when there is no fresh rating. HRV is
+read on the log scale there too, with the same 0.08 floor. "Usual" is the geometric mean and
+the usual range is a ± percentage around it.
 
 ### Sleep
 
@@ -149,12 +185,37 @@ sharp rise in load is worth noticing whatever it predicts.
   for a composite like this. Re-check them against your own history: does a low rating
   precede bad sessions?
 
+## Checked against your own history
+
+On 2026-12-22 the live data (two years of rated nights, the lifting log's session ratings, the
+workouts and the illness notes from the training logs) was used to test whether other settings
+would do better. Findings:
+
+- **The morning rating did not predict that day's lifting-session rating.** The rank
+  correlation was about zero, and none of the variants tried did better: dead zone 0, 0.5 or
+  1 sd, 20, 40 or 60 points per sd. Nothing in this data points to other values, so the
+  research defaults stay.
+- **Yesterday's effort did not move the rating, HRV or resting HR** in this history. Hard days
+  were few, and HRV was still the day average.
+- **Nights around noted illnesses did not stand out** in any part. The notes mark when an
+  illness was mentioned, not when it began, so they are a weak test.
+- **The floors rarely bind.** The typical spread is well above both floors.
+- **The scale is generous.** About 70 % of nights sit inside the dead zone for each heart
+  signal, as expected for ±0.5 sd one-sided, and a large share of nights score 95 or more. The
+  *above / about / below your usual* comparison is what tells nights apart, which is why the
+  suggestion reads that rather than the number.
+
+So the thresholds are research defaults that this history neither supports nor contradicts.
+Re-check them once a few months of asleep-only HRV exist, since that signal should be cleaner.
+The analysis is easy to repeat from `/api/recovery/data`, `/api/lifts/ratings`,
+`/api/workouts` and the setbacks in `/api/lifts`.
+
 ## Open
 
-- Website: store HRV from the readings taken asleep, as the app does. This needs reading
-  times kept through `dailyRecovery` and a full re-import (`npm run sync`).
-- Check the thresholds (0.5 sd, 40 points per sd, the floors, the ratio bands) against
-  the person's own history and session ratings.
+- Re-import the history once (`npm run sync`, on the Mac with a fresh Health export), so past
+  nights gain `hrvNight`. Until 14 asleep nights exist in the 60 days before a night, the
+  website rates HRV on the day average.
+- Re-run the history check above after a few months of asleep-only HRV.
 
 ## Where it lives
 
@@ -162,8 +223,9 @@ sharp rise in load is worth noticing whatever it predicts.
 | --- | --- | --- |
 | Rating | `src/domain/recovery.ts` (`withBaselines`, `rateDay`, `scoreFromZ`) | `Packages/CoachKit/Sources/CoachKit/RecoveryRating.swift` |
 | Usual, load, suggestion | `src/domain/readiness.ts` | `Packages/CoachKit/Sources/CoachKit/Readiness.swift` |
-| Night HRV | — (day's average) | `Sleep.overnight` in `Sleep.swift`, read in `HealthLibrary.readSignals` |
-| Tests | `test/recovery.test.ts`, `test/readiness.test.ts` | `RecoveryRatingTests.swift`, `ReadinessTests.swift`, `SleepTests.swift` |
+| Night HRV | `hrvNight` in `dailyRecovery`; preferred in `rateDay` | `Sleep.overnight` in `Sleep.swift`, read in `HealthLibrary.readSignals` |
+| How it adds up | `ratingTerms` (`recovery.ts`), `readinessSum` (dashboard), the readiness brief | `Rating.terms`, `RecoveryText.sumLine` |
+| Tests | `test/recovery.test.ts`, `test/readiness.test.ts`, `test/briefs.test.ts` | `RecoveryRatingTests.swift`, `ReadinessTests.swift`, `SleepTests.swift` |
 | On screen | dashboard "Today" card; Recovery page | Today › Recovery card; Recovery screen › "How it's worked out" |
 
 ## References

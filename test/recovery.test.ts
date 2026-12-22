@@ -83,6 +83,19 @@ describe("dailyRecovery — the daytime and overnight quantities", () => {
     const d = days[0]!;
     expect(d).toMatchObject({ date: "2026-10-08", restingHeartRate: 57, hrv: 50, hrvSamples: 2, respiratoryRate: 15, spo2: 97, wristTemperature: 36.41, daylightMinutes: 10 });
   });
+  it("takes the night's HRV from the readings between falling asleep and waking", () => {
+    // The fixture night: asleep 23:30, awake 06:50 (+02:00).
+    const days = dailyRecovery({ samples: [
+      ...night,
+      q("hrv", "2026-10-07 23:00:00 +0200", 30), // before falling asleep
+      q("hrv", "2026-10-08 01:00:00 +0200", 70), q("hrv", "2026-10-08 03:18:00 +0200", 60),
+      q("hrv", "2026-10-08 15:00:00 +0200", 40), // the afternoon
+    ] }, "health-export");
+    const d = days.find((x) => x.date === "2026-10-08")!;
+    expect(d).toMatchObject({ hrvNight: 65, hrvNightSamples: 2, hrvSamples: 3 });
+    expect(d.hrv).toBeCloseTo(56.7, 1);
+    expect(days.find((x) => x.date === "2026-10-07")?.hrvNight).toBeUndefined(); // no night ends that day
+  });
   it("takes the largest single source for the day's steps, never the sum of watch and phone", () => {
     const [d] = dailyRecovery({ samples: [
       { metric: "steps", start: "2026-10-07 08:04:41 +0200", end: "2026-10-07 08:05:34 +0200", value: 26, sourceName: "Watch" }, { metric: "steps", start: "2026-10-07 09:00:00 +0200", end: "2026-10-07 09:10:00 +0200", value: 9177, sourceName: "Watch" },
@@ -188,7 +201,7 @@ describe("the recovery rating", () => {
 
   it("drops with short sleep, a raised resting pulse and a sunken HRV, each against its own spread", () => {
     // 1.75 sd below normal each: 1.25 sd past the smallest worthwhile change, 40 points per sd.
-    const r = rateDay({ ...base, sleepAsleepSeconds: 6 * 3600, hrv: 50 * Math.exp(-0.175), restingHeartRate: 63.5 }, typical)!;
+    const r = rateDay({ ...base, sleepAsleepSeconds: 6 * 3600, hrvNight: 50 * Math.exp(-0.175), hrvNightNormal: hrvNormal, restingHeartRate: 63.5 }, typical)!;
     const by = Object.fromEntries(r.components.map((c) => [c.key, c]));
     expect(by.sleep!.score).toBe(50);  // 6 of 8 hours: ratio 0.75
     expect(by.hrv!.score).toBe(50);
@@ -197,6 +210,13 @@ describe("the recovery rating", () => {
     expect(r.label).toBe("under-recovered");
     expect(by.rhr!.detail).toBe("+3.5 bpm vs normal");
     expect(by.hrv!.detail).toBe("−16% vs normal");
+  });
+
+  it("prefers the asleep readings once they have a normal, and says when it falls back to the day's", () => {
+    const night = rateDay({ ...base, sleepAsleepSeconds: 8 * 3600, hrv: 30, hrvNight: 50, hrvNightNormal: hrvNormal }, typical)!;
+    expect(night.components.find((c) => c.key === "hrv")).toMatchObject({ score: 100, detail: "0% vs normal" });
+    const day = rateDay({ ...base, sleepAsleepSeconds: 8 * 3600, hrv: 50, hrvNight: 50 }, typical)!; // no asleep normal yet
+    expect(day.components.find((c) => c.key === "hrv")!.detail).toBe("0% vs normal (day average)");
   });
 
   it("does not mark down a change inside your day-to-day noise", () => {

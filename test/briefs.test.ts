@@ -131,6 +131,18 @@ describe("readinessBrief", () => {
     expect(text).toContain("- Sleep: −90 min vs typical");
     expect(text).toContain("acute:chronic ratio 1.05 (balanced)");
   });
+  it("gives each part's points and weight, and how they add up to the score", () => {
+    const text = readinessBrief({
+      asOf: "2026-12-22",
+      recovery: { band: "below", usual: { days: 60 }, rating: { score: 71, label: "okay", components: [
+        { key: "sleep", label: "Sleep", score: 100, weight: 30, detail: "+5 min vs typical" },
+        { key: "rhr", label: "Resting HR", score: 30, weight: 30, detail: "+6 bpm vs normal" },
+        { key: "hrv", label: "HRV", score: 80, weight: 40, detail: "−20% vs normal" },
+      ] } },
+    }).text;
+    expect(text).toContain("- Resting HR: +6 bpm vs normal → 30/100 points, weighs 30%, adds 9.0");
+    expect(text).toContain("How it adds up: 30.0 + 9.0 + 32.0 = 71.0, shown as 71");
+  });
 });
 
 describe("weeksBrief", () => {
