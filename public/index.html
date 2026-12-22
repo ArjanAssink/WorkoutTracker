@@ -57,6 +57,7 @@
      Always paired with a label — never colour alone. */
   --status-good:    #0ca30c;
   --status-warn:    #fab219;
+  --status-bad:     #d03b3b;
   /* Heart-rate zones are ordinal, so they borrow the heatmap's validated ramp rather than
      a new one: zone 1 is the de-emphasis grey, zones 2–5 are heat steps 1–4. References,
      not hex, so they follow the theme with the ramp. */
@@ -220,9 +221,16 @@ select:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; 
 .readiness-grid .tile { background: var(--page); }
 .readiness-grid .band { font-size: 13px; font-weight: 600; margin-top: 4px; color: var(--text-primary); }
 .readiness-spark { margin-top: 10px; max-width: 260px; }
-.readiness-parts { margin: 10px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--text-secondary); display: grid; gap: 2px; }
-.readiness-parts li { display: flex; gap: 8px; }
-.readiness-parts .score { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--text-primary); }
+/* Each component: name, its points out of 100 as a bar, then "points · what was measured", as on
+   the Recovery page — the bar is what keeps "HRV 86" from reading as 86 ms or 86 %. */
+.readiness-parts { margin: 12px 0 0; padding: 0; list-style: none; font-size: 13px; color: var(--text-secondary); display: grid; grid-template-columns: max-content minmax(48px, 1fr) max-content; gap: 6px 12px; align-items: center; }
+.readiness-parts li { display: contents; }
+.readiness-parts .name { color: var(--text-primary); }
+.readiness-parts .bar { display: block; height: 5px; border-radius: 3px; background: var(--grid); position: relative; overflow: hidden; }
+.readiness-parts .bar b { position: absolute; inset: 0 auto 0 0; border-radius: 3px; }
+.readiness-parts .score { font-variant-numeric: tabular-nums; }
+.readiness-parts .score strong { color: var(--text-primary); font-weight: 600; }
+@media (max-width: 420px) { .readiness-parts { grid-template-columns: max-content minmax(36px, 1fr); } .readiness-parts .score { grid-column: 1 / -1; margin: -4px 0 4px; } }
 
 /* ---- Cards ---- */
 .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 18px 18px 14px; margin-bottom: 16px; }
@@ -2009,7 +2017,16 @@ function renderReadiness() {
     const parts = el("ul", "readiness-parts");
     for (const c of rec.rating.components) {
       const li = el("li");
-      li.append(el("span", "", c.label), el("span", "", c.detail), el("span", "score", String(c.score)));
+      li.setAttribute("aria-label", `${c.label}: ${c.detail}, ${c.score} of 100 points`);
+      const bar = el("i", "bar");
+      bar.setAttribute("aria-hidden", "true");
+      const fill = el("b");
+      fill.style.width = `${Math.max(2, c.score)}%`;
+      fill.style.background = c.score >= 80 ? "var(--status-good)" : c.score >= 50 ? "var(--status-warn)" : "var(--status-bad)";
+      bar.append(fill);
+      const score = el("span", "score");
+      score.append(el("strong", "", String(c.score)), document.createTextNode(` · ${c.detail}`));
+      li.append(el("span", "name", c.label), bar, score);
       parts.append(li);
     }
     recHost.replaceChildren(
